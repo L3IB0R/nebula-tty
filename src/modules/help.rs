@@ -118,8 +118,8 @@ const PAGES: &[(&str, &[(&str, &str)])] = &[
                 "Ajustes → Terminal, con + y − (teclas del portátil)",
             ),
             (
-                "modo terminal",
-                "Ajustes → Terminal: sale a la TTY y pkexec pregunta allí",
+                "interfaz gráfica",
+                "Ajustes → Terminal: la para o la arranca desde aquí",
             ),
             ("reiniciar", "Ajustes → Terminal, con confirmación"),
         ],

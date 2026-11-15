@@ -29,7 +29,9 @@ const CATS: [&str; 8] = [
 const ICONS: [&str; 8] = ["☾", "✦", "◷", "▦", "☀", "⚙", "❖", "❯"];
 
 /// Fila del catálogo **Terminal**: estado de la sesión, los dos terminales
-/// embebidos, cómo pararlos, el brillo y el modo terminal.
+/// embebidos, cómo pararlos, el brillo, la interfaz gráfica y el reinicio.
+/// En TTY esta categoría es la dueña de cambiar de sesión: aquí sí tiene
+/// sentido parar la interfaz o arrancarla.
 const TERMINAL: [&str; 8] = [
     "sesión",
     "terminal de cmus",
@@ -37,7 +39,7 @@ const TERMINAL: [&str; 8] = [
     "detener cmus",
     "detener cliamp",
     "brillo",
-    "modo terminal",
+    "interfaz gráfica",
     "reiniciar equipo",
 ];
 
@@ -350,7 +352,7 @@ impl Settings {
                 let (si, item) = rows.get(self.sel[6]).copied().unwrap_or((0, None));
                 reinstall(si, item)
             }
-            // Terminal: los dos embebidos, pararlos, la TTY y el reinicio.
+            // Terminal: los dos embebidos, pararlos, la interfaz y el reinicio.
             KeyCode::Char(' ') | KeyCode::Enter if self.cat == 7 => {
                 match self.sel[7] {
                     1 => Some(Action::Term(0)),
@@ -359,12 +361,11 @@ impl Settings {
                     4 => Some(Action::StopCliamp),
                     // La sesión sólo se muestra; el brillo va con +/−.
                     6 => {
-                        // En la TTY la acción es volver a la interfaz.
+                        // En sesión de texto la acción es volver a la gráfica.
                         let s = crate::data::session();
                         if s.graphical() {
                             Some(Action::Confirm(
-                                "Modo terminal: Nébula termina y el comando queda en la TTY. ¿Parar la interfaz gráfica?"
-                                    .into(),
+                                "¿Parar la interfaz gráfica y quedarte en la TTY?".into(),
                                 Job::Tty(vec![
                                     "pkexec".into(),
                                     "systemctl".into(),
@@ -374,7 +375,7 @@ impl Settings {
                             ))
                         } else {
                             Some(Action::Confirm(
-                                "¿Volver a arrancar la interfaz gráfica?".into(),
+                                "¿Arrancar la interfaz gráfica?".into(),
                                 Job::Tty(vec![
                                     "pkexec".into(),
                                     "systemctl".into(),
@@ -789,9 +790,9 @@ fn render_terminal(f: &mut Frame, inner: Rect, st: &mut Settings, t: &crate::con
             None => "no regulable".to_string(),
         },
         if s.graphical() {
-            "salir y dejar la TTY".to_string()
+            "parar · quedarse en TTY".to_string()
         } else {
-            "volver a la interfaz".to_string()
+            "arrancar la interfaz".to_string()
         },
         "pkexec reboot".to_string(),
     ];

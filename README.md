@@ -259,19 +259,17 @@ cargo clippy                # 0 avisos
 
 ## Capturas
 
-![Inicio](web/shots/01-inicio.png)
+Las capturas de Nébula **no representan este modo**: están hechas con
+interfaz gráfica —fondo con imagen y truecolor—, y Nébula TTY corre donde
+no hay nada de eso. Aquí verás fondos sólidos y la paleta de tu consola.
 
-![Git con su tira de acciones](web/shots/17-git-tira.png)
+Míralo en vivo, forzando el modo TTY desde un escritorio:
 
-![Terminal embebido de cliamp dentro de un panel](web/shots/19-terminal-cliamp.png)
+```bash
+NEBULA_TTY=1 nebula-tty
+```
 
-![Emisoras y géneros sin salir de Nébula](web/shots/20-emisoras.png)
-
-![Arranque](web/shots/00-splash.png)
-
-![Entretenimiento](web/shots/13-entretenimiento.png)
-
-![Modo zen](web/shots/06-zen.png)
+o directamente en la consola de texto (`Ctrl+Alt+F3`) o por SSH.
 
 ## Hecho con
 
