@@ -1,14 +1,13 @@
 [package]
-name = "nebula"
-version = "0.7.0"
+name = "nebula-tty"
+version = "0.1.0"
 edition = "2021"
-description = "Nébula — centro de mando TUI para Debian/Ubuntu"
+description = "Nébula TTY — el centro de mando de Nébula, sin interfaz gráfica"
 license = "MIT"
-repository = "https://github.com/L3IB0R/nebula"
-homepage = "https://nebula-tui.surge.sh"
+repository = "https://github.com/L3IB0R/nebula-tty"
 readme = "README.md"
 authors = ["akaomi"]
-keywords = ["tui", "monitoring", "music", "launcher", "terminal"]
+keywords = ["tui", "tty", "monitoring", "music", "terminal"]
 categories = ["command-line-utilities", "multimedia::audio"]
 
 [dependencies]
@@ -34,10 +33,10 @@ strip = true
 maintainer = "akaomi"
 copyright = "2026 akaomi"
 extended-description = """
-Nébula es un centro de mando TUI para Debian/Ubuntu: un segundo escritorio
-visual en la terminal con reloj, monitor de sistema, lanzador de aplicaciones,
-música (cmus/cliamp), red, docker, paquetes, servicios, notas, temas y tu
-fondo de pantalla real dibujado con semibloques truecolor.
+Nébula TTY es el centro de mando de Nébula sin interfaz gráfica: pensado
+para la consola de texto, un SSH o un servidor sin X. Reloj, monitor de
+sistema, música (cmus/cliamp), red, docker, paquetes, servicios, notas y
+temas — todo por teclado, con vídeo y anime adaptados a la terminal.
 """
 section = "utils"
 priority = "optional"
@@ -45,7 +44,7 @@ depends = "$auto, libc6"
 recommends = "git, cmus, flatpak, curl, yt-dlp, ffmpeg, brightnessctl"
 maintainer-scripts = "debian"
 assets = [
-    ["target/release/nebula", "usr/bin/", "755"],
-    ["README.md", "usr/share/doc/nebula/README.md", "644"],
-    ["LICENSE", "usr/share/doc/nebula/LICENSE", "644"],
+    ["target/release/nebula-tty", "usr/bin/", "755"],
+    ["README.md", "usr/share/doc/nebula-tty/README.md", "644"],
+    ["LICENSE", "usr/share/doc/nebula-tty/LICENSE", "644"],
 ]

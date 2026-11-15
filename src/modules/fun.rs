@@ -468,6 +468,12 @@ impl Search {
                     cmd.push_str(&format!(" -e {}", self.ep.trim()));
                 }
                 cmd.push_str(&format!(" {}", quote(&hit.title)));
+                if crate::tty::active() {
+                    // Sin X no hay ventana para mpv: dibuja con semibloques
+                    // dentro de la consola (--no-detach: mpv en primer
+                    // plano, y ani-cli espera a que termine para su menú).
+                    cmd = format!("ANI_CLI_PLAYER_FLAGS='--vo=tct' {cmd} --no-detach");
+                }
                 // La consola embebida sí tiene pty y teclado: ahí fzf
                 // puede abrirse (el visor interno sólo pinta salida).
                 SAct::Run(Action::Run(Job::Console(cmd)))
@@ -483,11 +489,20 @@ impl Search {
                     ));
                 }
                 let url = format!("https://www.youtube.com/watch?v={}", hit.id);
-                SAct::Run(Action::Run(Job::Plain(vec![
-                    "mpv".into(),
-                    "--no-terminal".into(),
-                    url,
-                ])))
+                if crate::tty::active() {
+                    // Sin X no hay ventana: el vídeo se ve con semibloques
+                    // dentro de la consola embebida, con sus propias teclas.
+                    SAct::Run(Action::Run(Job::Console(format!(
+                        "mpv --vo=tct {}",
+                        quote(&url)
+                    ))))
+                } else {
+                    SAct::Run(Action::Run(Job::Plain(vec![
+                        "mpv".into(),
+                        "--no-terminal".into(),
+                        url,
+                    ])))
+                }
             }
         }
     }
@@ -1541,10 +1556,15 @@ impl Fun {
                     // timg dibuja con arte ANSI: eso es cosa de un terminal.
                     Some(p) if p.is_file() => {
                         let s = p.to_string_lossy().to_string();
-                        crate::data::spawn_in_terminal("timg", &[&s], None);
-                        Some(Action::Toast(
-                            "timg · se abre en tu terminal (es un visor ANSI)".into(),
-                        ))
+                        if crate::tty::active() {
+                            // Sin emulador externo: dentro de la consola.
+                            Some(Action::Run(Job::Console(format!("timg {}", quote(&s)))))
+                        } else {
+                            crate::data::spawn_in_terminal("timg", &[&s], None);
+                            Some(Action::Toast(
+                                "timg · se abre en tu terminal (es un visor ANSI)".into(),
+                            ))
+                        }
                     }
                     _ => Some(Action::Toast(
                         "no hay ninguna imagen de fondo elegida".into(),

@@ -995,8 +995,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "nebula"
-version = "0.7.0"
+name = "nebula-tty"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "crossterm",

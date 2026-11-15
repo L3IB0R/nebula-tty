@@ -367,7 +367,7 @@ impl App {
         app.loaded[tab::HOME] = true;
         app.loaded[tab::PROJECTS] = true;
         app.build_wallpaper();
-        app.toast = Some(("Nébula lista ✦".into(), 3.0));
+        app.toast = Some(("Nébula TTY lista ✦".into(), 3.0));
         app
     }
 
@@ -390,6 +390,12 @@ impl App {
             }
         };
         if mode == "image" {
+            // En TTY no se decodifica la imagen: cuesta CPU y memoria y
+            // en la consola de texto el fondo sólido se ve igual de bien.
+            if crate::tty::active() {
+                self.wp = Wallpaper::empty("solid", base);
+                return;
+            }
             let path = if !self.cfg.appearance.wallpaper.is_empty() {
                 Some(crate::config::expand(&self.cfg.appearance.wallpaper))
             } else {
@@ -1832,7 +1838,7 @@ impl App {
         let mut lines: Vec<Line> = Vec::new();
         lines.push(
             Line::from(Span::styled(
-                "N É B U L A",
+                "N É B U L A   T T Y",
                 Style::default().fg(t.accent).add_modifier(Modifier::BOLD),
             ))
             .centered(),

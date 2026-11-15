@@ -1,4 +1,4 @@
-//! Nébula — centro de mando TUI para Debian/Ubuntu.
+//! Nébula TTY — centro de mando para consola de texto, sin interfaz gráfica.
 
 mod action;
 mod anim;
@@ -12,6 +12,7 @@ mod output;
 mod resources;
 mod signals;
 mod term;
+mod tty;
 mod ui;
 mod wallpaper;
 
@@ -28,16 +29,16 @@ enum Cli {
     Exit(i32),
 }
 
-const HELP: &str = "Nébula — centro de mando TUI para Debian/Ubuntu
+const HELP: &str = "Nébula TTY — centro de mando para consola de texto
 
-Uso: nebula [OPCIÓN]
+Uso: nebula-tty [OPCIÓN]
 
 Opciones:
   -t, --theme NOMBRE   arrancar con un tema (queda guardado en la config)
       --themes         listar los temas disponibles
   -c, --config         mostrar la ruta del archivo de configuración
   -h, --help           esta ayuda
-  -V, --version        versión de Nébula
+  -V, --version        versión de Nébula TTY
 
 Dentro del programa:
   ? ayuda · ctrl+k lanzador · ctrl+b barra lateral · ctrl+e foco lateral
@@ -51,7 +52,7 @@ Terminal embebido (t):
   el resto de teclas son de la aplicación · señales (sigterm, sighup…)
   cierran Nébula limpio, con el terminal restaurado
 
-Configuración: ~/.config/nebula/config.toml";
+Configuración: ~/.config/nebula-tty/config.toml";
 
 /// Interpreta los argumentos; puede mutar la config (por --theme).
 fn parse_args(cfg: &mut Config) -> Cli {
@@ -66,7 +67,7 @@ fn parse_args(cfg: &mut Config) -> Cli {
                 Cli::Exit(0)
             }
             "-V" | "--version" => {
-                println!("nebula {}", env!("CARGO_PKG_VERSION"));
+                println!("nebula-tty {}", env!("CARGO_PKG_VERSION"));
                 Cli::Exit(0)
             }
             "--themes" => {
@@ -139,13 +140,19 @@ fn main() -> std::io::Result<()> {
             std::process::exit(1);
         }
     };
+    // Sin sesión gráfica no hay ratón que capturar: la secuencia sólo
+    // mandaría basura a la consola de texto (y rompería su selección).
+    if !crate::tty::active() {
+        let _ = crossterm::execute!(std::io::stdout(), crossterm::event::EnableMouseCapture);
+    }
     let _ = crossterm::execute!(
         std::io::stdout(),
-        crossterm::event::EnableMouseCapture,
-        crossterm::terminal::SetTitle("Nébula")
+        crossterm::terminal::SetTitle("Nébula TTY")
     );
     let res = run(&mut terminal, cfg);
-    let _ = crossterm::execute!(std::io::stdout(), crossterm::event::DisableMouseCapture);
+    if !crate::tty::active() {
+        let _ = crossterm::execute!(std::io::stdout(), crossterm::event::DisableMouseCapture);
+    }
     ratatui::restore();
     // Terminal devuelto a la normalidad: las señales vuelven a su
     // comportamiento de siempre para lo que quede (ver más abajo).

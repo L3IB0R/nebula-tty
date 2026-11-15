@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ── Nébula · instalador ────────────────────────────────────────────────────
+# ── Nébula TTY · instalador ───────────────────────────────────────────────
 #   ./install.sh            instala en ~/.local/bin (sin sudo)
 #   ./install.sh --system   instala en /usr/local/bin (pide sudo)
 #   ./install.sh --dev      sólo compila en debug
@@ -8,7 +8,7 @@
 #   ~/Música/Nébula para las descargas, siguiendo XDG_MUSIC_DIR.
 set -euo pipefail
 
-BIN=nebula
+BIN=nebula-tty
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MODE="user"
 DO_BUILD=1
@@ -35,8 +35,8 @@ fi
 
 if [ "$MODE" = "uninstall" ]; then
   rm -f "$HOME/.local/bin/$BIN" /usr/local/bin/$BIN 2>/dev/null || true
-  rm -f "$HOME/.local/share/applications/nebula.desktop" 2>/dev/null || true
-  echo "✓ Nébula desinstalada (tu ~/.config/nebula se queda intacta)"
+  rm -f "$HOME/.local/share/applications/nebula-tty.desktop" 2>/dev/null || true
+  echo "✓ Nébula TTY desinstalada (tu ~/.config/nebula-tty se queda intacta)"
   exit 0
 fi
 
@@ -76,24 +76,25 @@ else
   esac
 fi
 
-# Entrada de escritorio (abre Nébula en una terminal)
+# Entrada de escritorio (abre Nébula TTY en una terminal)
 if [ "$MODE" != "system" ]; then
   APPS="$HOME/.local/share/applications"
   mkdir -p "$APPS"
-  cat > "$APPS/nebula.desktop" <<EOF
+  cat > "$APPS/nebula-tty.desktop" <<EOF
 [Desktop Entry]
-Name=Nébula
-Comment=Centro de mando TUI con fondo, reloj y música
+Name=Nébula TTY
+Comment=Centro de mando TUI sin interfaz gráfica (sólo terminal)
 Exec=$DEST
 Terminal=true
 Type=Application
 Categories=System;Utility;
-Keywords=TUI;monitor;launcher;terminal;
+Keywords=TUI;monitor;launcher;terminal;TTY;
 EOF
 fi
 
 echo
-echo "✓ Nébula instalada en $DEST"
+echo "✓ Nébula TTY instalada en $DEST"
 echo "  · ejecuta:  $BIN"
+echo "  · desde un escritorio, fuerza el modo TTY con:  NEBULA_TTY=1 $BIN"
 echo "  · temas y fondo:  $BIN  →  Ajustes (F2)"
 echo "  · desinstala:  $0 --uninstall"

@@ -1,5 +1,5 @@
 //! Configuración y temas de Nébula.
-//! Todo se guarda en ~/.config/nebula/config.toml
+//! Todo se guarda en ~/.config/nebula-tty/config.toml
 
 use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
@@ -16,8 +16,8 @@ pub fn config_dir() -> PathBuf {
         .ok()
         .filter(|s| !s.is_empty());
     match xdg {
-        Some(d) => PathBuf::from(d).join("nebula"),
-        None => home().join(".config").join("nebula"),
+        Some(d) => PathBuf::from(d).join("nebula-tty"),
+        None => home().join(".config").join("nebula-tty"),
     }
 }
 

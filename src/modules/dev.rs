@@ -123,7 +123,7 @@ impl Dev {
         if list.is_empty() {
             f.render_widget(
                 ratatui::widgets::Paragraph::new(
-                    "aún no hay proyectos con\nReact/Prisma en tus carpetas.\n\nAjusta `projects.dirs` en\n~/.config/nebula/config.toml",
+                    "aún no hay proyectos con\nReact/Prisma en tus carpetas.\n\nAjusta `projects.dirs` en\n~/.config/nebula-tty/config.toml",
                 )
                 .style(Style::default().fg(t.fg_faint)),
                 inner,
@@ -393,7 +393,7 @@ impl Dev {
             KeyCode::Char('t') => {
                 if ctx.cfg.databases.is_empty() {
                     return Some(Action::Toast(
-                        "no hay bases configuradas en ~/.config/nebula/config.toml".into(),
+                        "no hay bases configuradas en ~/.config/nebula-tty/config.toml".into(),
                     ));
                 }
                 let idx = self
@@ -450,7 +450,7 @@ impl Dev {
             1 => {
                 if ctx.cfg.databases.is_empty() {
                     return Some(Action::Toast(
-                        "no hay bases configuradas en ~/.config/nebula/config.toml".into(),
+                        "no hay bases configuradas en ~/.config/nebula-tty/config.toml".into(),
                     ));
                 }
                 let idx = self

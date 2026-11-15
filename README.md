@@ -1,15 +1,14 @@
-# ✦ Nébula
+# ✦ Nébula TTY
 
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-8a7bff?style=flat-square)](LICENSE)
 [![Rust 2021](https://img.shields.io/badge/rust-2021-dea584?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org)
-[![CI](https://img.shields.io/github/actions/workflow/status/L3IB0R/nebula/ci.yml?branch=main&label=CI&style=flat-square)](https://github.com/L3IB0R/nebula/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/L3IB0R/nebula?style=flat-square&label=v0.7.0)](https://github.com/L3IB0R/nebula/releases/latest)
-[![Web](https://img.shields.io/badge/web-nebula--tui.surge.sh-2bb3a3?style=flat-square)](https://nebula-tui.surge.sh)
 
-**Un segundo escritorio visual para tu terminal.**
-Nébula es una TUI en Rust pensada para Debian/Ubuntu: no es una consola de
-hacker, es un panel de cristal esmerilado donde viven tu reloj, tu música,
-tus proyectos y tu sistema — con tu fondo de pantalla real detrás.
+**El centro de mando de [Nébula](https://github.com/L3IB0R/nebula), sin interfaz gráfica.**
+Nébula TTY es una bifurcación pensada para donde no hay servidor gráfico:
+la consola de Linux (`Ctrl+Alt+F3`), un SSH sin X o un servidor. Todo lo
+que hace Nébula —reloj, monitor, música, proyectos y sistema— funciona
+igual, pero adaptado: **todo por teclado**, sin ratón, sin ventana para
+el vídeo y sin imagen de fondo que decodificar. Donde caiga, arranca.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -33,6 +32,21 @@ tus proyectos y tu sistema — con tu fondo de pantalla real detrás.
 │ ☾ Ajustes                                                        │
 └──────────────────────────────────────────────────────────────────┘
 ```
+
+## Qué cambia con respecto a Nébula
+
+Es el mismo panel, adaptado a vivir **sin servidor gráfico**. La detección
+es automática (sin `DISPLAY` ni `WAYLAND_DISPLAY`); `NEBULA_TTY=1` lo fuerza
+desde un escritorio para probarlo, y `NEBULA_TTY=0` lo apaga.
+
+| | Nébula | Nébula TTY |
+|---|---|---|
+| Fondo | tu imagen real en semibloques | sólo colores sólidos, sin decodificar |
+| Ratón | capturado | apagado — todo por teclado |
+| Vídeo (`mpv`) | ventana aparte | `--vo=tct` **dentro** de la consola embebida |
+| Anime (`ani-cli`) | menús en la consola embebida | igual, con el capítulo en el panel (`--no-detach`) |
+| Imágenes (`timg`) | terminal externa | consola embebida |
+| Binario · config | `nebula` · `~/.config/nebula/` | `nebula-tty` · `~/.config/nebula-tty/` |
 
 ## La idea
 
@@ -93,11 +107,11 @@ O con `cargo-deb`:
 
 ```bash
 cargo install cargo-deb
-cargo deb               # genera target/release/nebula_0.7.0-1_amd64.deb
-sudo dpkg -i target/release/nebula_*.deb
+cargo deb               # genera target/release/nebula-tty_0.1.0-1_amd64.deb
+sudo dpkg -i target/release/nebula-tty_*.deb
 ```
 
-Ejecuta `nebula` en cualquier terminal (mínimo 80×24, ideal 120×40).
+Ejecuta `nebula-tty` en cualquier terminal (mínimo 80×24, ideal 120×40).
 
 ## Atajos
 

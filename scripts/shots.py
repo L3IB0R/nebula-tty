@@ -15,7 +15,7 @@ import ansi  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 profile = "release" if "--release" in sys.argv else "debug"
-BIN = os.path.join(ROOT, "target", profile, "nebula")
+BIN = os.path.join(ROOT, "target", profile, "nebula-tty")
 DEST = os.path.join(ROOT, "web", "shots")
 os.makedirs(DEST, exist_ok=True)
 COLS, ROWS = 120, 40

@@ -3,6 +3,23 @@
 Todo lo notable de Nébula, formato basado en [Keep a Changelog](https://keepachangelog.com/es/1.1.0/),
 y el proyecto sigue [SemVer](https://semver.org/lang/es/).
 
+## [0.1.0] - 2026-11-14
+
+**Nébula TTY** — arranca como bifurcación de Nébula v0.7.0: mismo panel,
+sin interfaz gráfica, para la consola de texto, un SSH o un servidor sin X.
+
+### Cambiado
+- **Identidad**: paquete y binario `nebula-tty`, configuración propia en
+  `~/.config/nebula-tty/` (no toca la de Nébula).
+- **Detección de entorno** (`src/tty.rs`): sin `DISPLAY`/`WAYLAND_DISPLAY`
+  —o `NEBULA_TTY=1`— el programa se comporta como TTY; `NEBULA_TTY=0` lo apaga.
+- **Ratón**: sin `EnableMouseCapture` en TTY; todo se maneja por teclado.
+- **Fondo**: en TTY se salta la imagen (fondo sólido), sin decodificar.
+- **Vídeo**: mpv con `--vo=tct` dentro de la consola embebida en vez de ventana.
+- **Anime**: ani-cli con `ANI_CLI_PLAYER_FLAGS='--vo=tct' --no-detach`:
+  el capítulo se ve en el panel y su menú llega al cerrarlo.
+- **Imágenes**: timg corre en la consola embebida cuando no hay emulador externo.
+
 ## [0.7.0] - 2026-11-14
 
 Versión "terminales embebidas": Nébula crece como centro de mando y limpia su salida.

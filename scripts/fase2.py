@@ -6,7 +6,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import ansi  # noqa: E402
 
-BIN = os.path.join(ROOT, "target", "debug", "nebula")
+BIN = os.path.join(ROOT, "target", "debug", "nebula-tty")
 OUT = "/tmp/nebula-fase2"
 RAW = os.environ.get("NEBULA_RAW") == "1"
 os.makedirs(OUT, exist_ok=True)

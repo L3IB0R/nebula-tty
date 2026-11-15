@@ -8,7 +8,7 @@ import fcntl, os, pty, select, struct, sys, termios, time, signal
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 profile = "release" if "--release" in sys.argv else "debug"
-BIN = os.path.join(ROOT, "target", profile, "nebula")
+BIN = os.path.join(ROOT, "target", profile, "nebula-tty")
 OUT = "/tmp/nebula-smoke"
 RAW = os.environ.get("NEBULA_RAW") == "1"
 os.makedirs(OUT, exist_ok=True)

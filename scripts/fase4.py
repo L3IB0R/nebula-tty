@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import ansi  # noqa: E402
 
 profile = "release" if "--release" in sys.argv else "debug"
-BIN = os.path.join(ROOT, "target", profile, "nebula")
+BIN = os.path.join(ROOT, "target", profile, "nebula-tty")
 OUT = "/tmp/nebula-fase4"
 RAW = os.environ.get("NEBULA_RAW") == "1"
 os.makedirs(OUT, exist_ok=True)
