@@ -54,7 +54,7 @@ impl Docker {
                     )),
                     Line::from(""),
                     Line::from(Span::styled(
-                        "  Nébula puede instalarlo por ti:",
+                        "  Nébula TTY puede instalarlo por ti:",
                         Style::default().fg(t.fg_dim),
                     )),
                     Line::from(""),

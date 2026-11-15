@@ -50,12 +50,12 @@ impl Wallpaper {
         let img = match decoded {
             Ok(i) => i,
             Err(e) => {
-                if std::env::var("NEBULA_DEBUG").is_ok() {
+                if std::env::var("NEBULA_TTY_DEBUG").is_ok() {
                     use std::io::Write;
                     if let Ok(mut f) = std::fs::OpenOptions::new()
                         .create(true)
                         .append(true)
-                        .open("/tmp/nebula_wp.log")
+                        .open("/tmp/nebula_tty_wp.log")
                     {
                         let _ = writeln!(f, "open error for {path:?}: {e}");
                     }

@@ -130,7 +130,7 @@ impl Music {
             lines.push(Line::from(""));
             lines.push(
                 Line::from(Span::styled(
-                    "Nébula escucha cliamp (online) y cmus (offline).",
+                    "Nébula TTY escucha cliamp (online) y cmus (offline).",
                     Style::default().fg(t.fg_dim),
                 ))
                 .centered(),

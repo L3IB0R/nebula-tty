@@ -1031,7 +1031,7 @@ fn install_all() -> Option<Action> {
     let cmds = resources::missing_cmds();
     if pkgs.is_empty() && cmds.is_empty() {
         return Some(Action::Toast(
-            "✓ Nébula no detecta nada que instalar".into(),
+            "✓ Nébula TTY no detecta nada que instalar".into(),
         ));
     }
     let n = pkgs.len() + cmds.len();

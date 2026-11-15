@@ -28,7 +28,7 @@ const PAGES: &[(&str, &[(&str, &str)])] = &[
             ("F2", "ajustes"),
             ("?", "esta ayuda"),
             ("Esc", "cerrar lo que tengas abierto"),
-            ("q", "salir de Nébula"),
+            ("q", "salir de Nébula TTY"),
             ("Ctrl+B", "ocultar / mostrar la barra lateral"),
             (
                 "Ctrl+E",
@@ -110,7 +110,7 @@ const PAGES: &[(&str, &[(&str, &str)])] = &[
             ("sus teclas", "cada aplicación conserva todas las suyas"),
             (
                 "señales",
-                "SIGTERM/SIGHUP cierran Nébula limpio, sin dejar la TTY rota",
+                "SIGTERM/SIGHUP cierran Nébula TTY limpio, sin dejar la TTY rota",
             ),
             ("detener", "Ajustes → Terminal · Entretenimiento → ■"),
             (
@@ -144,7 +144,7 @@ const PAGES: &[(&str, &[(&str, &str)])] = &[
 impl Help {
     pub fn render(&self, f: &mut Frame, area: Rect, ctx: &Ctx) {
         let t = ctx.theme;
-        let block = ui::panel_on(t, ctx.wp, area, " ?  Ayuda de Nébula ", 0.95);
+        let block = ui::panel_on(t, ctx.wp, area, " ?  Ayuda de Nébula TTY ", 0.95);
         let inner = block.inner(area);
         f.render_widget(block, area);
         if inner.height < 6 {

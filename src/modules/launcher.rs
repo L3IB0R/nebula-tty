@@ -152,7 +152,7 @@ impl Launcher {
         // 5) Metacciones
         for (title, sub, kind, launch) in [
             (
-                "Cerrar Nébula",
+                "Cerrar Nébula TTY",
                 "salir con calma",
                 "acción",
                 Launch::Nothing,

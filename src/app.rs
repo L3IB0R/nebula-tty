@@ -378,12 +378,14 @@ impl App {
         let mode = self.cfg.appearance.background.clone();
         let base = self.theme.bg;
         let dbg = |msg: String| {
-            if std::env::var("NEBULA_DEBUG").is_ok() {
+            // Trazas de la carga del fondo: con NEBULA_TTY_DEBUG=1 el
+            // destino es el suyo — el de Nébula (gráfica) no se mezcla.
+            if std::env::var("NEBULA_TTY_DEBUG").is_ok() {
                 use std::io::Write;
                 if let Ok(mut f) = std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
-                    .open("/tmp/nebula_wp.log")
+                    .open("/tmp/nebula_tty_wp.log")
                 {
                     let _ = writeln!(f, "{msg}");
                 }
@@ -1936,7 +1938,7 @@ impl App {
         let playing = self.music.running && self.music.state == "playing";
         let mut spans: Vec<Span> = vec![
             Span::styled(
-                " NÉBULA ",
+                " NÉBULA TTY ",
                 Style::default()
                     .fg(t.bg)
                     .bg(t.accent)

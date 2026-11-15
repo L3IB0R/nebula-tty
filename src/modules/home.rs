@@ -18,7 +18,7 @@ impl Home {
         let t = ctx.theme;
         if area.height < 12 || area.width < 40 {
             let msg = paragraph_center(vec![Line::from(Span::styled(
-                "Nébula necesita un terminal más grande ✦",
+                "Nébula TTY necesita un terminal más grande ✦",
                 Style::default().fg(t.fg_dim),
             ))]);
             f.render_widget(msg, area);
