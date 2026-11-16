@@ -8,7 +8,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Cell, Gauge, Row, Table, TableState};
+use ratatui::widgets::{Cell, Row, Table, TableState};
 use ratatui::Frame;
 
 /// Filas del menú local de Sistema (tecla m).
@@ -79,7 +79,6 @@ impl Filter {
 pub struct SystemMod {
     pub state: TableState,
     pub sort: Sort,
-    pub cpu_hist: Vec<u64>,
     pub sel: usize,
     /// Menú local (tecla m): orden · matar · refrescar.
     pub menu: crate::menus::Menu,
@@ -96,7 +95,6 @@ impl Default for SystemMod {
         SystemMod {
             state: TableState::default(),
             sort: Sort::Cpu,
-            cpu_hist: Vec::new(),
             sel: 0,
             menu: crate::menus::Menu::default(),
             filter: Filter::Todos,
@@ -107,13 +105,6 @@ impl Default for SystemMod {
 }
 
 impl SystemMod {
-    pub fn on_sys(&mut self, cpu: f32) {
-        self.cpu_hist.push(cpu as u64);
-        if self.cpu_hist.len() > 120 {
-            self.cpu_hist.remove(0);
-        }
-    }
-
     fn sorted<'a>(&self, ctx: &'a Ctx<'a>) -> Vec<&'a crate::data::ProcInfo> {
         let mut v: Vec<&crate::data::ProcInfo> = ctx.sys.procs.iter().collect();
         match self.sort {
@@ -176,11 +167,10 @@ impl SystemMod {
         if inner.height >= 2 {
             let ratio = (s.cpu / 100.0).clamp(0.0, 1.0);
             let col = level_color(t, ratio);
+            // Lectura en texto: sin barra animada, para la TTY.
             f.render_widget(
-                Gauge::default()
-                    .gauge_style(Style::default().fg(col).bg(t.bg_elevated))
-                    .label(format!("{:.1}%", s.cpu))
-                    .ratio(ratio as f64),
+                ratatui::widgets::Paragraph::new(format!("{:>5.1} %", s.cpu))
+                    .style(Style::default().fg(col)),
                 Rect {
                     x: inner.x,
                     y: inner.y,
@@ -188,24 +178,9 @@ impl SystemMod {
                     height: 1,
                 },
             );
-            // historial
-            if self.cpu_hist.len() > 2 && inner.height > 4 {
-                let hist: Vec<u64> = ui::spark(&self.cpu_hist, inner.width as usize);
-                f.render_widget(
-                    ratatui::widgets::Sparkline::default()
-                        .data(&hist)
-                        .style(Style::default().fg(t.accent)),
-                    Rect {
-                        x: inner.x,
-                        y: inner.y + 1,
-                        width: inner.width,
-                        height: 2,
-                    },
-                );
-            }
             // núcleos
             let cores = &s.per_cpu;
-            let y0 = inner.y + if self.cpu_hist.len() > 2 { 3 } else { 1 };
+            let y0 = inner.y + 1;
             // la última fila queda reservada para el modelo de CPU
             let y_end = if s.cpu_model.is_empty() {
                 inner.bottom()
@@ -259,21 +234,6 @@ impl SystemMod {
         let block = ui::panel_on(t, ctx.wp, left[1], " ▤  Memoria ", 0.8);
         let inner = block.inner(left[1]);
         f.render_widget(block, left[1]);
-        // histórico de memoria (últimas 90 muestras)
-        if inner.height >= 6 && s.mem_hist.len() > 2 {
-            let hist: Vec<u64> = ui::spark(&s.mem_hist, inner.width as usize);
-            f.render_widget(
-                ratatui::widgets::Sparkline::default().data(&hist).style(
-                    Style::default().fg(level_color(t, *hist.last().unwrap_or(&0) as f32 / 100.0)),
-                ),
-                Rect {
-                    x: inner.x,
-                    y: inner.bottom().saturating_sub(3),
-                    width: inner.width,
-                    height: 2,
-                },
-            );
-        }
         if inner.height >= 3 {
             let mp = if s.mem_total > 0 {
                 s.mem_used as f64 / s.mem_total as f64
@@ -285,19 +245,15 @@ impl SystemMod {
             } else {
                 0.0
             };
+            // Lectura en texto: sin barra animada, para la TTY.
             f.render_widget(
-                Gauge::default()
-                    .gauge_style(
-                        Style::default()
-                            .fg(level_color(t, mp as f32))
-                            .bg(t.bg_elevated),
-                    )
-                    .label(format!(
-                        "{} / {}",
-                        ui::human_bytes(s.mem_used),
-                        ui::human_bytes(s.mem_total)
-                    ))
-                    .ratio(mp),
+                ratatui::widgets::Paragraph::new(format!(
+                    "{} / {}  ({:.0} %)",
+                    ui::human_bytes(s.mem_used),
+                    ui::human_bytes(s.mem_total),
+                    mp * 100.0
+                ))
+                .style(Style::default().fg(level_color(t, mp as f32))),
                 Rect {
                     x: inner.x,
                     y: inner.y,

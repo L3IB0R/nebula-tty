@@ -139,9 +139,12 @@ def count(name):
 
 
 def goto(n):
-    """Va a la pestaña n con BackTab desde Inicio (n = 11 es la última)."""
+    """Va a la pestaña n con BackTab desde Inicio. La lateral tiene 13
+    pestañas en TTY (incluye Servidores) y 12 en escritorio, donde esa
+    pestaña no existe y la navegación la salta."""
     send(b"1", 1.0)
-    for _ in range((12 - n) % 12):
+    total = 13 if "Servidores" in snap("goto") else 12
+    for _ in range((total - n) % total):
         send(b"\x1b[Z", 0.25)
 
 

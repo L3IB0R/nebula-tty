@@ -358,6 +358,40 @@ if not fails:
     send(b"q")
     pump(1.0)
 
+# ── La pestaña Servidores: sólo existe en modo TTY, así que se captura en
+#    una segunda sesión con NEBULA_TTY=1 (en escritorio ni aparece). ───────
+try:
+    os.kill(pid, signal.SIGKILL)
+except ProcessLookupError:
+    pass
+try:
+    os.close(fd)
+except OSError:
+    pass
+buf = bytearray()
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ["TERM"] = "xterm-256color"
+    os.environ["NEBULA_TTY"] = "1"
+    os.execvp(BIN, [BIN])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
+pump(2.0)
+send(b"\x1b")  # saltar el splash
+pump(0.6)
+send(b"1")  # Inicio
+pump(1.0)
+send(b"\x1b[Z")  # BackTab: Servidores es la última pestaña
+pump(4.0)  # ss + apt list + systemctl tardan en llegar
+if not render("21-servidores.png",
+              lambda t: "Servidores" in t and "puertos" in t):
+    fails += 1
+send(b"\x1b[C")  # → seguridad
+pump(0.6)
+if not render("22-seguridad.png", lambda t: "Seguridad" in t):
+    fails += 1
+send(b"q")
+pump(1.0)
+
 try:
     os.kill(pid, signal.SIGKILL)
 except ProcessLookupError:

@@ -1,15 +1,15 @@
-//! Entretenimiento: anime, vídeo, música local e imágenes desde la TUI.
+//! Entretenimiento: anime, música, imágenes y consola desde la TUI.
 //!
 //! El anime es **el flujo de `ani-cli` tal cual**: «buscar anime» abre su
 //! menú nativo en la consola embebida —él busca, él lista los capítulos,
 //! él espera a que elijas— y nada se reproduce sin que lo hayas escogido.
-//! El vídeo se busca dentro de Nébula (yt-dlp): se escribe el nombre, se
-//! elige de la lista y la reproducción arranca desde aquí, con la salida
-//! en el visor interno. Nada se abre en otra terminal.
+//! Todo lo demás (música, radio, imágenes, terminales) vive también
+//! dentro de un panel: nada se abre en otra terminal y no hay nada que
+//! decodificar en vídeo.
 
 use crate::action::{Action, Job};
 use crate::app::Ctx;
-use crate::data::{run, which, Hit, Station};
+use crate::data::{run, which, Station};
 use crate::ui;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -23,18 +23,10 @@ fn quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// Nº de consulta en vuelo: descarta respuestas de búsquedas antiguas.
+/// N.º de consulta en vuelo: descarta respuestas de búsquedas antiguas.
 fn next_token() -> u64 {
     static TOKEN: AtomicU64 = AtomicU64::new(1);
     TOKEN.fetch_add(1, Ordering::Relaxed)
-}
-
-/// Binarios que faltan de una lista (son también nombres de paquete).
-fn missing(bins: &[&str]) -> Vec<String> {
-    bins.iter()
-        .filter(|b| which(b).is_none())
-        .map(|b| (*b).to_string())
-        .collect()
 }
 
 /// Qué hace una fila al pulsar Intro.
@@ -47,8 +39,6 @@ enum Do {
     Continue,
     /// `pkexec ani-cli -U`: actualizar el script con sus permisos.
     Update,
-    /// Abrir la búsqueda de vídeo dentro de Nébula.
-    Video,
     /// Arrancar cmus en segundo plano y controlarlo desde aquí.
     Cmus,
     /// `cmus-remote <args>` (arranca cmus si aún no corre).
@@ -110,14 +100,6 @@ const MENU: &[Row] = &[
         bin: Some("ani-cli"),
         pkgs: &["ani-cli", "mpv", "fzf"],
         do_: Do::Update,
-    },
-    Group("vídeo"),
-    Act {
-        icon: "✦",
-        label: "buscar vídeo",
-        bin: Some("yt-dlp"),
-        pkgs: &["yt-dlp", "mpv"],
-        do_: Do::Video,
     },
     Group("♪ cliamp · online"),
     Act {
@@ -283,149 +265,6 @@ fn act_rows() -> Vec<usize> {
 }
 
 // ── Búsqueda dentro de Nébula ────────────────────────────────────────────
-
-/// Fase de la búsqueda abierta.
-#[derive(Clone, Copy, PartialEq)]
-enum Phase {
-    /// Escribiendo la consulta.
-    Query,
-    /// Eligiendo entre los resultados.
-    Results,
-}
-
-/// Qué hacer tras una tecla de la búsqueda.
-enum SAct {
-    /// Gestionada; la búsqueda sigue abierta.
-    Keep,
-    /// Cerrar la búsqueda.
-    Close,
-    /// Gestionada, con una acción para el corazón.
-    Run(Action),
-}
-
-/// Búsqueda en marcha, con su lista de resultados.
-struct Search {
-    phase: Phase,
-    query: String,
-    hits: Vec<Hit>,
-    error: String,
-    sel: usize,
-    /// Nº de consulta en vuelo (casa con `Msg::Search`).
-    token: u64,
-}
-
-impl Search {
-    fn new() -> Search {
-        Search {
-            phase: Phase::Query,
-            query: String::new(),
-            hits: Vec::new(),
-            error: String::new(),
-            sel: 0,
-            token: 0,
-        }
-    }
-
-    fn label(&self) -> &'static str {
-        "buscar vídeo"
-    }
-
-    /// Teclas de la búsqueda.
-    fn on_key(&mut self, key: KeyEvent) -> SAct {
-        match self.phase {
-            Phase::Query => match key.code {
-                KeyCode::Esc => SAct::Close,
-                KeyCode::Backspace => {
-                    self.query.pop();
-                    SAct::Keep
-                }
-                KeyCode::Enter => {
-                    let q = self.query.trim().to_string();
-                    if q.is_empty() {
-                        return SAct::Run(Action::Toast("escribe algo para buscar".into()));
-                    }
-                    self.token = next_token();
-                    self.hits.clear();
-                    self.error.clear();
-                    self.sel = 0;
-                    SAct::Run(Action::Search {
-                        token: self.token,
-                        query: q,
-                    })
-                }
-                KeyCode::Char(c) if !c.is_control() => {
-                    self.query.push(c);
-                    SAct::Keep
-                }
-                _ => SAct::Keep,
-            },
-            Phase::Results => match key.code {
-                KeyCode::Esc => {
-                    self.phase = Phase::Query;
-                    SAct::Keep
-                }
-                KeyCode::Up => {
-                    self.sel = self.sel.saturating_sub(1);
-                    SAct::Keep
-                }
-                KeyCode::Down => {
-                    self.sel = (self.sel + 1).min(self.hits.len().saturating_sub(1));
-                    SAct::Keep
-                }
-                KeyCode::PageUp => {
-                    self.sel = self.sel.saturating_sub(5);
-                    SAct::Keep
-                }
-                KeyCode::PageDown => {
-                    self.sel = (self.sel + 5).min(self.hits.len().saturating_sub(1));
-                    SAct::Keep
-                }
-                KeyCode::Home => {
-                    self.sel = 0;
-                    SAct::Keep
-                }
-                KeyCode::End => {
-                    self.sel = self.hits.len().saturating_sub(1);
-                    SAct::Keep
-                }
-                KeyCode::Enter => self.play(),
-                _ => SAct::Keep,
-            },
-        }
-    }
-
-    /// Reproduce el vídeo elegido (ofreciendo instalar lo que haga falta).
-    fn play(&self) -> SAct {
-        let Some(hit) = self.hits.get(self.sel).cloned() else {
-            return SAct::Run(Action::Toast("no hay ningún resultado".into()));
-        };
-        if let Some(falta) = missing(&["mpv"]).first() {
-            return SAct::Run(Action::Confirm(
-                format!("¿Instalar {falta} para ver los vídeos? (pide privilegios)"),
-                Job::Install {
-                    pkgs: vec![falta.clone()],
-                    cmds: Vec::new(),
-                },
-            ));
-        }
-        let url = format!("https://www.youtube.com/watch?v={}", hit.id);
-        if crate::tty::active() {
-            // Sin X no hay ventana: el vídeo se ve con semibloques
-            // dentro de la consola embebida, con sus propias teclas.
-            SAct::Run(Action::Run(Job::Console(format!(
-                "mpv --vo=tct {}",
-                quote(&url)
-            ))))
-        } else {
-            SAct::Run(Action::Run(Job::Plain(vec![
-                "mpv".into(),
-                "--no-terminal".into(),
-                url,
-            ])))
-        }
-    }
-}
-
 // ── Menú nativo de emisoras y géneros ────────────────────────────────────
 
 /// El menú de radio de cliamp, abierto dentro de Nébula (`g`).
@@ -531,8 +370,6 @@ pub struct Fun {
     /// Estado de cmus visto la última vez (None = sin consultar).
     cmus: Option<String>,
     cmus_at: Option<std::time::Instant>,
-    /// Búsqueda abierta (vídeo; el anime es cosa de `ani-cli`).
-    search: Option<Search>,
     /// Menú de emisoras y géneros abierto.
     stations: Option<Stations>,
     /// Descargador abierto.
@@ -540,20 +377,6 @@ pub struct Fun {
 }
 
 impl Fun {
-    /// Llegan los resultados de una búsqueda (o el motivo de su fallo).
-    pub fn on_search(&mut self, token: u64, hits: Vec<Hit>, error: String) {
-        let Some(s) = self.search.as_mut() else {
-            return;
-        };
-        if s.token != token {
-            return; // era la respuesta de otra consulta
-        }
-        s.hits = hits;
-        s.error = error;
-        s.sel = 0;
-        s.phase = Phase::Results;
-    }
-
     /// Abre (o refresca) el menú de emisoras y géneros. Devuelve el token
     /// de la consulta para que el corazón la lance.
     pub fn open_stations(&mut self) -> u64 {
@@ -779,10 +602,6 @@ impl Fun {
             ],
         );
 
-        // ── Búsqueda abierta (encima de todo) ──
-        if let Some(s) = &self.search {
-            self.render_search(f, area, s, ctx);
-        }
         // ── Menú de emisoras y descargador ──
         if let Some(s) = &self.stations {
             self.render_stations(f, area, s, ctx);
@@ -1009,137 +828,12 @@ impl Fun {
         );
     }
 
-    /// Ventana centrada con la consulta o con los resultados.
-    fn render_search(&self, f: &mut Frame, area: Rect, s: &Search, ctx: &Ctx) {
-        let t = ctx.theme;
-        let (title, mut lines, hint): (String, Vec<Line>, String) = match s.phase {
-            Phase::Query => (
-                format!(" ✦  {} ", s.label()),
-                vec![
-                    Line::from(Span::styled(
-                        "  escribe el nombre y pulsa intro",
-                        Style::default().fg(t.fg_faint),
-                    )),
-                    Line::from(""),
-                    Line::from(vec![
-                        Span::styled("  ▸ ", Style::default().fg(t.accent)),
-                        Span::styled(
-                            format!("{}▏", s.query),
-                            Style::default().fg(t.fg).add_modifier(Modifier::BOLD),
-                        ),
-                    ]),
-                ],
-                "  intro buscar · esc cancelar".to_string(),
-            ),
-            Phase::Results => {
-                let mut v: Vec<Line> = Vec::new();
-                v.push(Line::from(vec![
-                    Span::styled("  ", Style::default()),
-                    Span::styled(ui::truncate(&s.query, 38), Style::default().fg(t.accent2)),
-                ]));
-                if !s.error.is_empty() {
-                    v.push(Line::from(""));
-                    v.push(Line::from(Span::styled(
-                        format!("  {}", s.error),
-                        Style::default().fg(t.warn),
-                    )));
-                    v.push(Line::from(Span::styled(
-                        "  esc para probar con otra cosa",
-                        Style::default().fg(t.fg_faint),
-                    )));
-                } else if s.hits.is_empty() {
-                    let dots = ".".repeat((ctx.elapsed as usize % 3) + 1);
-                    v.push(Line::from(""));
-                    v.push(Line::from(Span::styled(
-                        format!("  buscando{dots}"),
-                        Style::default().fg(t.fg_dim),
-                    )));
-                } else {
-                    v.push(Line::from(Span::styled(
-                        format!("── {} resultados ──", s.hits.len()),
-                        Style::default().fg(t.accent2),
-                    )));
-                    // Ventana de filas centrada en la selección.
-                    let max = (area.height as usize).saturating_sub(7).max(3);
-                    let start = s
-                        .sel
-                        .saturating_sub(max / 2)
-                        .min(s.hits.len().saturating_sub(max));
-                    for (i, hit) in s.hits.iter().enumerate().skip(start).take(max) {
-                        let on = i == s.sel;
-                        v.push(Line::from(vec![
-                            Span::styled(
-                                format!(" {} ", if on { "▸" } else { " " }),
-                                Style::default().fg(t.accent),
-                            ),
-                            Span::styled(
-                                format!("{:<30}", ui::truncate(&hit.title, 30)),
-                                Style::default()
-                                    .fg(if on { t.fg } else { t.fg_dim })
-                                    .add_modifier(if on {
-                                        Modifier::BOLD
-                                    } else {
-                                        Modifier::empty()
-                                    }),
-                            ),
-                            Span::styled(
-                                ui::truncate(&hit.sub, 32),
-                                Style::default().fg(t.fg_faint),
-                            ),
-                        ]));
-                    }
-                    v.push(Line::from(""));
-                    v.push(Line::from(Span::styled(
-                        format!("  {} de {}", s.sel + 1, s.hits.len()),
-                        Style::default().fg(t.fg_faint),
-                    )));
-                }
-                let h = "  intro reproducir · esc volver";
-                (format!(" ✦  {} ", s.label()), v, h.to_string())
-            }
-        };
-
-        let h = (lines.len() as u16 + 4).min(area.height.saturating_sub(2));
-        let w = (area.width * 68 / 100).clamp(48, 88).min(area.width);
-        let rect = Rect {
-            x: area.x + (area.width.saturating_sub(w)) / 2,
-            y: area.y + (area.height.saturating_sub(h)) / 2,
-            width: w,
-            height: h,
-        };
-        let buf = f.buffer_mut();
-        ui::dim_area(buf, area, 0.55);
-        let block = ui::panel_on(t, ctx.wp, rect, title, 0.97);
-        let inner = block.inner(rect);
-        f.render_widget(block, rect);
-        f.render_widget(ratatui::widgets::Paragraph::new(lines), inner);
-        // El pie ocupa la última línea del panel.
-        let last = inner.bottom().saturating_sub(1);
-        lines = vec![Line::from(Span::styled(
-            hint,
-            Style::default().fg(t.fg_faint),
-        ))];
-        f.render_widget(
-            ratatui::widgets::Paragraph::new(lines),
-            Rect {
-                x: inner.x,
-                y: last,
-                width: inner.width,
-                height: 1,
-            },
-        );
-    }
-
     pub fn on_key(
         &mut self,
         key: KeyEvent,
         music: &mut crate::modules::music::Music,
         ctx: &Ctx,
     ) -> Option<Action> {
-        // ── Búsqueda abierta ──
-        if self.search.is_some() {
-            return self.search_key(key);
-        }
         // ── Menú de emisoras o descargador abiertos ──
         if self.stations.is_some() {
             return self.stations_key(key);
@@ -1220,23 +914,6 @@ impl Fun {
             // Todo lo demás se lo pasamos al reproductor embebido:
             // espacio, n/p, volumen, shuffle, repeat, m…
             _ => music.on_key(key, ctx),
-        }
-    }
-
-    /// Teclas de la búsqueda abierta.
-    fn search_key(&mut self, key: KeyEvent) -> Option<Action> {
-        // Se saca el estado para no pelear con los préstamos.
-        let mut s = self.search.take()?;
-        match s.on_key(key) {
-            SAct::Close => Some(Action::Keep),
-            SAct::Keep => {
-                self.search = Some(s);
-                Some(Action::Keep)
-            }
-            SAct::Run(a) => {
-                self.search = Some(s);
-                Some(a)
-            }
         }
     }
 
@@ -1374,28 +1051,24 @@ impl Fun {
             return None;
         };
 
-        // Si falta la herramienta, ofrecemos instalarla. La búsqueda de
-        // vídeo no la necesita: sólo hace falta al reproducir (allí se
-        // ofrece). El anime sí la pide ya, porque él es quien lleva el
-        // flujo entero en su consola.
-        if !matches!(do_, Do::Video) {
-            let falta: Vec<String> = pkgs
-                .iter()
-                .filter(|p| which(p).is_none())
-                .map(|p| (*p).to_string())
-                .collect();
-            if !falta.is_empty() {
-                return Some(Action::Confirm(
-                    format!(
-                        "«{label}» necesita {} paquete(s). ¿Instalarlos? (pide privilegios)",
-                        falta.len()
-                    ),
-                    Job::Install {
-                        pkgs: falta,
-                        cmds: Vec::new(),
-                    },
-                ));
-            }
+        // Si falta la herramienta, ofrecemos instalarla. El anime la pide
+        // ya, porque él es quien lleva el flujo entero en su consola.
+        let falta: Vec<String> = pkgs
+            .iter()
+            .filter(|p| which(p).is_none())
+            .map(|p| (*p).to_string())
+            .collect();
+        if !falta.is_empty() {
+            return Some(Action::Confirm(
+                format!(
+                    "«{label}» necesita {} paquete(s). ¿Instalarlos? (pide privilegios)",
+                    falta.len()
+                ),
+                Job::Install {
+                    pkgs: falta,
+                    cmds: Vec::new(),
+                },
+            ));
         }
         let _ = bin;
 
@@ -1413,10 +1086,6 @@ impl Fun {
                     "ani-cli"
                 };
                 Some(Action::Run(Job::Console(cmd.into())))
-            }
-            Do::Video => {
-                self.search = Some(Search::new());
-                Some(Action::Keep)
             }
             // Sin `-S 1`: si hay varias series a medias, el menú de
             // historial de ani-cli deja elegir cuál continuar.

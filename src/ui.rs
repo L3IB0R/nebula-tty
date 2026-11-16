@@ -426,22 +426,6 @@ pub fn hint_bar(f: &mut Frame, theme: &Theme, area: Rect, items: &[(&str, &str)]
 
 // ── Texto ────────────────────────────────────────────────────────────────
 
-/// Serie para `Sparkline`: alineada a la derecha (lo más reciente, a la derecha)
-/// y con el hueco relleno con el primer valor para que el panel nunca quede vacío.
-pub fn spark(hist: &[u64], width: usize) -> Vec<u64> {
-    if width == 0 {
-        return Vec::new();
-    }
-    if hist.is_empty() {
-        return vec![0; width];
-    }
-    let tail: Vec<u64> = hist.iter().rev().take(width).rev().copied().collect();
-    let fill = tail.iter().copied().min().unwrap_or(0).max(1);
-    let mut out = vec![fill; width - tail.len()];
-    out.extend(tail);
-    out
-}
-
 pub fn truncate(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();

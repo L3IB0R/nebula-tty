@@ -8,7 +8,6 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Sparkline;
 use ratatui::Frame;
 
 pub struct Home;
@@ -737,47 +736,6 @@ fn net_widget(f: &mut Frame, area: Rect, ctx: &Ctx) {
         )));
     }
     f.render_widget(ratatui::widgets::Paragraph::new(lines), inner);
-
-    if inner.height > 4 && style != "filas" {
-        let spark_area = Rect {
-            x: inner.x,
-            y: inner.y + 3,
-            width: inner.width,
-            height: inner.height - 3,
-        };
-        let down_h = (spark_area.height / 2).max(1);
-        let up_h = spark_area.height.saturating_sub(down_h).max(1);
-        let data: Vec<u64> = ui::spark(&n.history_down, spark_area.width as usize);
-        if data.iter().any(|v| *v > 0) {
-            let spark = Sparkline::default()
-                .data(&data)
-                .style(Style::default().fg(t.accent));
-            f.render_widget(
-                spark,
-                Rect {
-                    x: spark_area.x,
-                    y: spark_area.y,
-                    width: spark_area.width,
-                    height: down_h,
-                },
-            );
-        }
-        let data_up: Vec<u64> = ui::spark(&n.history_up, spark_area.width as usize);
-        if data_up.iter().any(|v| *v > 0) {
-            let spark = Sparkline::default()
-                .data(&data_up)
-                .style(Style::default().fg(t.accent2));
-            f.render_widget(
-                spark,
-                Rect {
-                    x: spark_area.x,
-                    y: spark_area.y + down_h,
-                    width: spark_area.width,
-                    height: up_h,
-                },
-            );
-        }
-    }
 }
 
 // ── Aux ───────────────────────────────────────────────────────────────────

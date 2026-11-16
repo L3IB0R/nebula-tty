@@ -321,8 +321,6 @@ pub struct SysSnap {
     pub per_cpu: Vec<f32>,
     pub mem_used: u64,
     pub mem_total: u64,
-    /// Historial de uso de memoria (0..=1), para la sparkline.
-    pub mem_hist: Vec<u64>,
     pub swap_used: u64,
     pub swap_total: u64,
     pub load: [f64; 3],
@@ -366,8 +364,6 @@ pub struct NetInfo {
     pub total_up: u64,
     pub total_down: u64,
     pub ifaces: Vec<IfInfo>,
-    pub history_down: Vec<u64>,
-    pub history_up: Vec<u64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -550,13 +546,6 @@ pub enum Msg {
         id: u64,
         ok: bool,
     },
-    /// Resultados de la búsqueda de vídeo de Entretenimiento (yt-dlp).
-    Search {
-        token: u64,
-        hits: Vec<Hit>,
-        /// Vacío si todo fue bien; si no, el motivo para mostrarla.
-        error: String,
-    },
     /// Emisoras y géneros del menú nativo (`token` casa la respuesta con
     /// la consulta que la lanzó).
     Stations {
@@ -565,17 +554,8 @@ pub enum Msg {
         /// Vacío si todo fue bien; si no, el motivo para mostrarlo.
         error: String,
     },
-}
-
-/// Una fila de resultado de búsqueda de vídeo.
-#[derive(Clone, Debug)]
-pub struct Hit {
-    /// Título tal cual se pasa al reproductor.
-    pub title: String,
-    /// Detalle visible (año, episodios, duración…).
-    pub sub: String,
-    /// Identificador (id de YouTube).
-    pub id: String,
+    /// Instantánea de la pestaña Servidores (exclusiva de la TTY).
+    Servers(ServerSnap),
 }
 
 /// Una fila de `ss`: qué protocolo, en qué estado, en qué puerto y qué
@@ -611,6 +591,93 @@ impl Sock {
     }
 }
 
+// ── Servidores (exclusivo de la TTY) ──────────────────────────────────────
+
+/// Gravedad de una comprobación de seguridad.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Level {
+    Ok,
+    Warn,
+    Bad,
+    Unknown,
+}
+
+/// Una comprobación de seguridad: cortafuegos, ssh, cuentas, avisos.
+#[derive(Clone, Debug)]
+pub struct Check {
+    /// Qué se mira («cortafuegos», «raíz por ssh»…).
+    pub label: String,
+    /// Qué se ha encontrado.
+    pub value: String,
+    pub level: Level,
+}
+
+/// Un socket con su lectura de exposición para un servidor.
+#[derive(Clone, Debug, Default)]
+pub struct PortInfo {
+    pub proto: String,
+    /// `LISTEN`, `UNCONN`, `ESTAB`…
+    pub state: String,
+    /// Dirección local (ip:puerto).
+    pub addr: String,
+    pub proc: String,
+    /// ¿Está a la escucha?
+    pub listening: bool,
+    /// Escucha en todas las interfaces (0.0.0.0, ::, *).
+    pub exposed: bool,
+    /// De los que conviene no exponer (ftp, smb, bases de datos…).
+    pub risky: bool,
+}
+
+/// Puertos que no deberían verse desde fuera de la máquina.
+const RISKY: &[u16] = &[
+    21, 23, 25, 69, 110, 137, 138, 139, 143, 389, 445, 512, 513, 514, 1433, 1521, 2049, 2375, 3306,
+    3389, 5432, 5900, 6379, 9200, 11211, 27017,
+];
+
+impl PortInfo {
+    /// Número de puerto de una dirección `ip:puerto` (o `[ipv6]:puerto`).
+    fn port(addr: &str) -> Option<u16> {
+        addr.rsplit_once(':')
+            .and_then(|(_, p)| p.trim().parse().ok())
+    }
+}
+
+/// `users:(("sshd",pid=1,fd=3))` → `sshd`: el nombre a pelo, sin el
+/// detalle de pid/fd que ensancha la columna.
+fn proc_name(raw: &str) -> String {
+    let Some(i) = raw.find("((") else {
+        return raw.trim().to_string();
+    };
+    let rest = &raw[i + 2..];
+    match rest.split_once('"') {
+        Some((name, tail)) => {
+            if tail.contains("((") {
+                format!("{name}+…")
+            } else {
+                name.to_string()
+            }
+        }
+        None => raw.trim().to_string(),
+    }
+}
+
+/// Instantánea de la pestaña Servidores.
+#[derive(Clone, Debug, Default)]
+pub struct ServerSnap {
+    pub ports: Vec<PortInfo>,
+    /// `ss` respondió (si no, se avisa en la lista).
+    pub ports_ok: bool,
+    /// Comprobaciones de seguridad.
+    pub checks: Vec<Check>,
+    /// Servicios caídos: (unidad, estado · descripción).
+    pub failed: Vec<(String, String)>,
+    /// `systemctl is-system-running` (running, degraded…; vacío sin systemd).
+    pub sys_state: String,
+    /// Sesiones agrupadas: (título, líneas).
+    pub sessions: Vec<(String, Vec<String>)>,
+}
+
 // ── Hilo de sistema ──────────────────────────────────────────────────────
 
 pub fn spawn_sampler(tx: Sender<Msg>) {
@@ -639,9 +706,6 @@ pub fn spawn_sampler(tx: Sender<Msg>) {
 
         let mut last_net = (0u64, 0u64);
         let mut last_t = std::time::Instant::now();
-        let mut hist_down: Vec<u64> = Vec::new();
-        let mut hist_up: Vec<u64> = Vec::new();
-        let mut hist_mem: Vec<u64> = Vec::new();
 
         loop {
             sys.refresh_memory();
@@ -683,25 +747,6 @@ pub fn spawn_sampler(tx: Sender<Msg>) {
             let d_up = up.saturating_sub(last_net.1) as f64 / dt;
             last_net = (down, up);
             last_t = now;
-
-            hist_down.push(d_down as u64);
-            hist_up.push(d_up as u64);
-            if hist_down.len() > 90 {
-                hist_down.remove(0);
-                hist_up.remove(0);
-            }
-
-            // Memoria: porcentaje 0..=100 para la sparkline.
-            let mem_pct = if sys.total_memory() > 0 {
-                ((sys.total_memory() - sys.available_memory()) as f64 * 100.0
-                    / sys.total_memory() as f64) as u64
-            } else {
-                0
-            };
-            hist_mem.push(mem_pct.clamp(0, 100));
-            if hist_mem.len() > 90 {
-                hist_mem.remove(0);
-            }
 
             let temps: Vec<(String, f32)> = comps
                 .as_ref()
@@ -750,7 +795,6 @@ pub fn spawn_sampler(tx: Sender<Msg>) {
                 per_cpu: sys.cpus().iter().map(|c| c.usage()).collect(),
                 mem_used: sys.total_memory().saturating_sub(sys.available_memory()),
                 mem_total: sys.total_memory(),
-                mem_hist: hist_mem.clone(),
                 swap_used: sys.used_swap(),
                 swap_total: sys.total_swap(),
                 load,
@@ -777,8 +821,6 @@ pub fn spawn_sampler(tx: Sender<Msg>) {
                     total_up: up,
                     total_down: down,
                     ifaces,
-                    history_down: hist_down.clone(),
-                    history_up: hist_up.clone(),
                 },
                 hostname: hostname.clone(),
                 kernel: kernel.clone(),
@@ -1510,6 +1552,353 @@ pub fn build_net() -> NetSnap {
         }
     }
     snap
+}
+
+// ── Servidores: puertos, seguridad, servicios, sesiones ───────────────────
+
+pub fn spawn_servers(tx: Sender<Msg>) {
+    std::thread::spawn(move || {
+        let _ = tx.send(Msg::Servers(build_servers()));
+    });
+}
+
+/// Todo lo que interesa para mirar un servidor desde la TTY: qué puertos
+/// están abiertos y a quién exponen, el estado de la seguridad, los
+/// servicios caídos y quién está dentro.
+pub fn build_servers() -> ServerSnap {
+    let mut snap = ServerSnap::default();
+    collect_ports(&mut snap);
+    collect_security(&mut snap);
+    collect_services(&mut snap);
+    collect_sessions(&mut snap);
+    snap
+}
+
+/// `ss`: puertos escuchando o en uso, con exposición y riesgo anotados.
+fn collect_ports(snap: &mut ServerSnap) {
+    let Some(out) = run("ss", &["-tanup"]) else {
+        return;
+    };
+    snap.ports_ok = true;
+    for line in out.lines().skip(1) {
+        let p: Vec<&str> = line.split_whitespace().collect();
+        if p.len() < 5 {
+            continue;
+        }
+        // Con protocolos mixtos la primera columna es «Netid»; sin ella
+        // el estado viene el primero (mismo criterio que build_net).
+        let netid = matches!(p[0], "tcp" | "udp" | "udplite" | "raw");
+        let (proto, state, addr, proc) = if netid {
+            (
+                p[0],
+                p[1],
+                p.get(4).copied().unwrap_or(""),
+                p.get(6..).map(|s| s.join(" ")).unwrap_or_default(),
+            )
+        } else {
+            (
+                "",
+                p[0],
+                p.get(3).copied().unwrap_or(""),
+                p.get(5..).map(|s| s.join(" ")).unwrap_or_default(),
+            )
+        };
+        let listening = state == "LISTEN" || state == "UNCONN";
+        let exposed = listening
+            && (addr.starts_with("0.0.0.0:")
+                || addr.starts_with("[::]:")
+                || addr.starts_with("*:"));
+        let risky = listening
+            && PortInfo::port(addr)
+                .map(|n| RISKY.contains(&n))
+                .unwrap_or(false);
+        snap.ports.push(PortInfo {
+            proto: proto.into(),
+            state: state.into(),
+            addr: addr.into(),
+            proc: proc_name(&proc),
+            listening,
+            exposed,
+            risky,
+        });
+    }
+    // Lo que escucha primero; dentro, por puerto.
+    snap.ports
+        .sort_by_key(|p| (!p.listening, PortInfo::port(&p.addr)));
+}
+
+/// Comprobaciones de seguridad: cortafuegos, fail2ban, ssh, cuentas y
+/// avisos pendientes. Cada una con lo que haya — o con su «no lo hay».
+fn collect_security(snap: &mut ServerSnap) {
+    // ── Cortafuegos ──
+    if which("ufw").is_some() {
+        let out = run("ufw", &["status"]).unwrap_or_default();
+        let active = out.lines().any(|l| l.starts_with("Status: active"));
+        snap.checks.push(Check {
+            label: "cortafuegos".into(),
+            value: if active {
+                "ufw · activo"
+            } else {
+                "ufw · inactivo"
+            }
+            .into(),
+            level: if active { Level::Ok } else { Level::Bad },
+        });
+    } else if which("firewall-cmd").is_some() {
+        let running = run("firewall-cmd", &["--state"])
+            .map(|o| o.trim() == "running")
+            .unwrap_or(false);
+        snap.checks.push(Check {
+            label: "cortafuegos".into(),
+            value: if running {
+                "firewalld · activo".into()
+            } else {
+                "firewalld · inactivo".into()
+            },
+            level: if running { Level::Ok } else { Level::Bad },
+        });
+    } else if which("nft").is_some() {
+        let con_reglas = run("nft", &["list", "ruleset"])
+            .map(|o| o.lines().any(|l| !l.trim().is_empty()))
+            .unwrap_or(false);
+        snap.checks.push(Check {
+            label: "cortafuegos".into(),
+            value: if con_reglas {
+                "nftables · con reglas".into()
+            } else {
+                "nftables · sin reglas".into()
+            },
+            level: if con_reglas { Level::Ok } else { Level::Warn },
+        });
+    } else if which("iptables").is_some() {
+        let out = run("iptables", &["-S", "INPUT"]).unwrap_or_default();
+        let con_reglas = out.lines().any(|l| l.starts_with("-A"));
+        let permisiva = out.lines().any(|l| l.trim() == "-P INPUT ACCEPT");
+        snap.checks.push(Check {
+            label: "cortafuegos".into(),
+            value: if !con_reglas && permisiva {
+                "iptables · acepta todo".into()
+            } else {
+                "iptables · con reglas".into()
+            },
+            level: if !con_reglas && permisiva {
+                Level::Warn
+            } else {
+                Level::Ok
+            },
+        });
+    } else {
+        snap.checks.push(Check {
+            label: "cortafuegos".into(),
+            value: "no detectado".into(),
+            level: Level::Warn,
+        });
+    }
+
+    // ── fail2ban ──
+    if which("fail2ban-client").is_some() {
+        let out = run("fail2ban-client", &["status"]).unwrap_or_default();
+        let carceles = out
+            .lines()
+            .find_map(|l| l.split("Number of jail:").nth(1))
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        snap.checks.push(Check {
+            label: "fail2ban".into(),
+            value: format!("{carceles} cárceles"),
+            level: if carceles > 0 { Level::Ok } else { Level::Warn },
+        });
+    } else {
+        snap.checks.push(Check {
+            label: "fail2ban".into(),
+            value: "no instalado".into(),
+            level: Level::Warn,
+        });
+    }
+
+    // ── sshd: raíz y contraseñas ──
+    let cfg = std::fs::read_to_string("/etc/ssh/sshd_config").unwrap_or_default();
+    if cfg.is_empty() {
+        snap.checks.push(Check {
+            label: "ssh".into(),
+            value: "sshd_config no encontrado".into(),
+            level: Level::Unknown,
+        });
+    } else {
+        let (mut root, mut pass) = (String::new(), String::new());
+        for l in cfg.lines() {
+            let l = l.trim();
+            if l.is_empty() || l.starts_with('#') {
+                continue;
+            }
+            let mut it = l.split_whitespace();
+            let k = it.next().unwrap_or("").to_lowercase();
+            let v = it.next().unwrap_or("").to_lowercase();
+            if k == "permitrootlogin" {
+                root = v;
+            } else if k == "passwordauthentication" {
+                pass = v;
+            }
+        }
+        snap.checks.push(Check {
+            label: "raíz por ssh".into(),
+            value: match root.as_str() {
+                "yes" => "PermitRootLogin yes".into(),
+                "no" => "PermitRootLogin no".into(),
+                "prohibit-password" | "without-password" => "sólo con clave".into(),
+                _ => "sin definir (por defecto)".into(),
+            },
+            level: match root.as_str() {
+                "yes" => Level::Bad,
+                "no" | "prohibit-password" | "without-password" => Level::Ok,
+                _ => Level::Warn,
+            },
+        });
+        snap.checks.push(Check {
+            label: "contraseñas ssh".into(),
+            value: match pass.as_str() {
+                "yes" => "PasswordAuthentication yes".into(),
+                "no" => "sólo con clave".into(),
+                _ => "sin definir (por defecto)".into(),
+            },
+            level: match pass.as_str() {
+                "yes" => Level::Warn,
+                "no" => Level::Ok,
+                _ => Level::Warn,
+            },
+        });
+    }
+
+    // ── Cuentas con uid 0 ──
+    let raices = run("awk", &["-F:", "$3==0{print $1}", "/etc/passwd"]).unwrap_or_default();
+    let nombres: Vec<&str> = raices
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    snap.checks.push(Check {
+        label: "cuentas uid 0".into(),
+        value: match nombres.len() {
+            0 => "sin leer (sin permisos)".into(),
+            1 => format!("sólo {}", nombres[0]),
+            n => format!("{n}: {}", nombres.join(", ")),
+        },
+        level: match nombres.len() {
+            0 => Level::Unknown,
+            1 if nombres[0] == "root" => Level::Ok,
+            _ => Level::Bad,
+        },
+    });
+
+    // ── Intentos de login fallidos ──
+    let fallidos = run(
+        "grep",
+        &["-cE", "Failed password|Invalid user", "/var/log/auth.log"],
+    )
+    .and_then(|o| o.trim().parse::<u64>().ok());
+    snap.checks.push(Check {
+        label: "intentos fallidos".into(),
+        value: match fallidos {
+            Some(0) => "ninguno en auth.log".into(),
+            Some(n) => format!("{n} en auth.log"),
+            None => "auth.log no legible".into(),
+        },
+        level: match fallidos {
+            Some(0) => Level::Ok,
+            Some(_) => Level::Warn,
+            None => Level::Unknown,
+        },
+    });
+
+    // ── Avisos de seguridad pendientes ──
+    if which("apt-get").is_some() {
+        let n = run(
+            "bash",
+            &[
+                "-c",
+                "apt list --upgradable 2>/dev/null | grep -ci security",
+            ],
+        )
+        .and_then(|o| o.trim().parse::<u64>().ok())
+        .unwrap_or(0);
+        snap.checks.push(Check {
+            label: "avisos de seguridad".into(),
+            value: if n == 0 {
+                "sin pendientes".into()
+            } else {
+                format!("{n} paquetes por actualizar")
+            },
+            level: if n == 0 { Level::Ok } else { Level::Warn },
+        });
+    } else {
+        snap.checks.push(Check {
+            label: "avisos de seguridad".into(),
+            value: "gestor no detectado".into(),
+            level: Level::Unknown,
+        });
+    }
+}
+
+/// `systemctl`: estado general y servicios caídos.
+fn collect_services(snap: &mut ServerSnap) {
+    snap.sys_state = run("systemctl", &["is-system-running"])
+        .map(|o| o.trim().to_string())
+        .unwrap_or_default();
+    let Some(out) = run("systemctl", &["--failed", "--no-legend", "--no-pager"]) else {
+        return;
+    };
+    for line in out.lines() {
+        // systemctl puede anteponer «●»; se quita.
+        let line = line.trim_start_matches(['●', ' ']);
+        let p: Vec<&str> = line.split_whitespace().collect();
+        if p.len() < 3 {
+            continue;
+        }
+        let estado = if p.len() >= 4 {
+            format!("{} · {}", p[2], p[3..].join(" "))
+        } else {
+            p[2..].join(" ")
+        };
+        snap.failed.push((p[0].to_string(), estado));
+    }
+}
+
+/// Quién está dentro: sesiones vivas, las de systemd y las últimas.
+fn collect_sessions(snap: &mut ServerSnap) {
+    let who = run("who", &[]).unwrap_or_default();
+    let vivas: Vec<String> = who
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(String::from)
+        .collect();
+    if !vivas.is_empty() {
+        snap.sessions.push(("activas (who)".into(), vivas));
+    }
+
+    if which("loginctl").is_some() {
+        let out = run("loginctl", &["list-sessions", "--no-legend"]).unwrap_or_default();
+        let ses: Vec<String> = out
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect();
+        if !ses.is_empty() {
+            snap.sessions.push(("systemd (loginctl)".into(), ses));
+        }
+    }
+
+    let ultimos = run("last", &["-n", "8", "-F"]).unwrap_or_default();
+    let recientes: Vec<String> = ultimos
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("wtmp"))
+        .map(String::from)
+        .collect();
+    if !recientes.is_empty() {
+        snap.sessions.push(("recientes (last)".into(), recientes));
+    }
 }
 
 // ── Arranque ─────────────────────────────────────────────────────────────
@@ -2374,51 +2763,6 @@ pub fn tty_name() -> String {
     std::fs::read_link("/proc/self/fd/0")
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_default()
-}
-
-// ── Búsquedas de Entretenimiento ─────────────────────────────────────────
-
-/// Busca vídeos con yt-dlp (YouTube) sin salir de Nébula.
-pub fn spawn_video_search(tx: Sender<Msg>, token: u64, query: String) {
-    std::thread::spawn(move || {
-        let spec = format!("ytsearch14:{query}");
-        let out = run(
-            "yt-dlp",
-            &[
-                "--flat-playlist",
-                "--no-warnings",
-                "--print",
-                "%(title)s\t%(duration)s\t%(id)s",
-                &spec,
-            ],
-        );
-        let (hits, error) = match out {
-            Some(o) if !o.trim().is_empty() => (parse_video(&o), String::new()),
-            Some(_) => (Vec::new(), "sin resultados para esa búsqueda".into()),
-            None => (Vec::new(), "yt-dlp no está instalado".into()),
-        };
-        let _ = tx.send(Msg::Search { token, hits, error });
-    });
-}
-
-/// Salida de `yt-dlp --print` → filas del visor de resultados.
-fn parse_video(out: &str) -> Vec<Hit> {
-    out.lines()
-        .filter_map(|l| {
-            let mut parts = l.splitn(3, '\t');
-            let title = parts.next()?.trim().to_string();
-            if title.is_empty() {
-                return None;
-            }
-            let dur = parts.next().unwrap_or("").trim();
-            let id = parts.next()?.trim().to_string();
-            let sub = match dur.parse::<u64>() {
-                Ok(s) if s > 0 => format!("{}:{:02}", s / 60, s % 60),
-                _ => "—".into(),
-            };
-            Some(Hit { title, sub, id })
-        })
-        .collect()
 }
 
 pub fn kill_process(pid: i32) -> (bool, String) {

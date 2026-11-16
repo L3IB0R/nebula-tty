@@ -7,8 +7,8 @@
 Nébula TTY es una bifurcación pensada para donde no hay servidor gráfico:
 la consola de Linux (`Ctrl+Alt+F3`), un SSH sin X o un servidor. Todo lo
 que hace Nébula —reloj, monitor, música, proyectos y sistema— funciona
-igual, pero adaptado: **todo por teclado**, sin ratón, sin ventana para
-el vídeo y sin imagen de fondo que decodificar. Donde caiga, arranca.
+igual, pero adaptado: **todo por teclado**, sin ratón, sin vídeos y sin
+imagen de fondo que decodificar. Donde caiga, arranca.
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
@@ -21,6 +21,7 @@ el vídeo y sin imagen de fondo que decodificar. Donde caiga, arranca.
 │ ⬡ Paquetes         │  ♪ cliamp · online │  │▸ Sonido            ││
 │ ⚙ Servicios        │                    │  │                    ││
 │ ▣ Contenedores     ╰────────────────────╯  ╰────────────────────╯│
+│ ⛨ Servidores       │                                             │
 │ ── CÓDIGO          ╭ ◉ Sistema ─────────╮  ╭ ⇄ Red ─────────────╮│
 │ ❖ Proyectos        │CPU   7.1% ██·······│  │↓1.2 MB/s  ↑84 KB/s ││
 │ ⎇ Git              │RAM  35.9% ██████···│  │wlo1 · ethernet     ││
@@ -43,9 +44,11 @@ desde un escritorio para probarlo, y `NEBULA_TTY=0` lo apaga.
 |---|---|---|
 | Fondo | tu imagen real en semibloques | sólo colores sólidos, sin decodificar |
 | Ratón | capturado | apagado — todo por teclado |
-| Vídeo (`mpv`) | ventana aparte | `--vo=tct` **dentro** de la consola embebida |
+| Vídeo | búsqueda y reproducción dentro de la TUI | **fuera**: aquí no se reproduce vídeo |
+| Métricas | sparklines y gauges animados | texto plano, sin gráficos ni animaciones |
 | Anime (`ani-cli`) | menús en la consola embebida | igual, con el capítulo en el panel (`--no-detach`) |
 | Imágenes (`timg`) | terminal externa | consola embebida |
+| Servidores | — | pestaña propia: puertos, seguridad, servicios y sesiones |
 | Binario · config | `nebula` · `~/.config/nebula/` | `nebula-tty` · `~/.config/nebula-tty/` |
 
 ## La idea
@@ -64,17 +67,18 @@ Pues esto viene a ser eso… sólo que al final le fui agregando cosas.
 | Módulo | Contenido |
 | --- | --- |
 | **Inicio** | Reloj con **cinco estilos** (digital, línea, tablero, analógico, mínimo) y cinco tamaños, saludo, **clima en vivo** y widgets a tu medida |
-| **Sistema** | CPU con histórico, núcleos en vivo, memoria, discos, temperaturas, kernel/GPU y procesos con **micro-barras por fila**, realce del que más come y filtros (`f` cpu >1% · míos, `/` por nombre, `k` matar) |
+| **Sistema** | CPU en texto con sus porcentajes, núcleos en vivo, memoria, discos, temperaturas, kernel/GPU y procesos con **micro-barras por fila**, realce del que más come y filtros (`f` cpu >1% · míos, `/` por nombre, `k` matar) |
 | **Proyectos** | Escanea `~`, `~/Documentos`, `~/Proyectos`… detecta React, Vite, Rust, Prisma, Python |
 | **Git** | **Tira de dos filas con todo a la vista**: estatus, `a` añadir (casilla por ruta), `u` sin stage, `c` commit, `b` ramas, `s` stash, `l` log, `f` fetch, `d` diff, `p`/`P` pull/push y `k` clonar por URL |
 | **Desarrollo** | Bases de datos PostgreSQL: esquema, tablas y prueba de conexión |
-| **Red** | Bajada/subida en vivo con histórico, dispositivos, `nmcli`, puertos `ss` con **filtros** (`f` escuchando · establecidas, `/` puerto o nombre) y ping |
+| **Red** | Bajada/subida en vivo, dispositivos, `nmcli`, puertos `ss` con **filtros** (`f` escuchando · establecidas, `/` puerto o nombre) y ping |
 | **Contenedores** | Docker/Podman: imágenes, contenedores, arranque/parada/borrado con confirmación |
 | **Paquetes** | `apt` actualizables, `flatpak` y `snap` con actualización segura, **panel «Operaciones apt» siempre visible** (`m` lo enfoca) e **instalación escrita aquí dentro** (`i`) |
 | **Servicios** | `systemctl` completo con filtro, arranque/parada y recarga; el estado se lee en el visor interno |
+| **Servidores** | **Sólo en TTY**: puertos con su exposición y su riesgo (`f` escuchando · expuestas · riesgo, `/` buscar), **seguridad** (cortafuegos, fail2ban, ssh, cuentas uid 0, intentos fallidos y avisos de seguridad), **servicios caídos** y **sesiones** (`who` · `loginctl` · `last`), con `←`/`→` para pasar de sección |
 | **Notas** | Bloc dentro de Nébula: leer con las flechas, `i` para editar, `Ctrl+S` para guardar |
 | **Ajustes** | Ocho categorías —Temas, Apariencia, Reloj, Widgets, **Clima**, Sistema, **Recursos** y **Terminal**— con controles visibles |
-| **Entretenimiento** | **Anime con el flujo de `ani-cli` tal cual** (su búsqueda, su lista de capítulos y su menú corren en la **consola embebida** — nada se reproduce sin que lo elijas—), vídeo **buscado dentro de Nébula** (`yt-dlp`), imágenes (`timg`), **terminales embebidos de cmus y cliamp** y la **consola embebida** (`Alt+T`), el menú de **emisoras y géneros**, el **descargador de música por URL** y **el reproductor embebido**: `espacio` play/pausa, `m` menú de música y grupo `♪ cliamp · online` |
+| **Entretenimiento** | **Anime con el flujo de `ani-cli` tal cual** (su búsqueda, su lista de capítulos y su menú corren en la **consola embebida** — nada se reproduce sin que lo elijas—), imágenes (`timg`), **terminales embebidos de cmus y cliamp** y la **consola embebida** (`Alt+T`), el menú de **emisoras y géneros**, el **descargador de música por URL** y **el reproductor embebido**: `espacio` play/pausa, `m` menú de música y grupo `♪ cliamp · online` |
 
 Los detalles de cada fase —y del mantenimiento de v0.7.0— están en el
 [CHANGELOG](CHANGELOG.md). Lo que se nota al usarlo:
@@ -118,7 +122,7 @@ Ejecuta `nebula-tty` en cualquier terminal (mínimo 80×24, ideal 120×40).
 | Tecla | Acción |
 | --- | --- |
 | `Ctrl+K`, `espacio`, `Ctrl+P` | Abrir el lanzador (apps, comandos, carpetas, proyectos) |
-| `Tab` / `Shift+Tab` | Siguiente / anterior módulo |
+| `Tab` / `Shift+Tab` | Siguiente / anterior módulo (en TTY se añade la pestaña **Servidores**) |
 | `1`–`9`, `0` | Ir directo a un módulo |
 | `f` | Filtro del módulo (Sistema, Red, Servicios, Proyectos…) |
 | `/` | Buscar por nombre o puerto en la lista activa |
@@ -230,7 +234,7 @@ sudo apt install git cmus            # módulo Git y música offline
 sudo apt install brightnessctl       # brillo suave (si no, se usa sysfs con pkexec)
 sudo apt install zoxide              # carpetas frecuentes primero en el lanzador
 sudo apt install ani-cli mpv fzf     # anime desde Entretenimiento (se ofrece ahí mismo)
-sudo apt install yt-dlp ffmpeg mpv  # descargas y búsqueda de vídeo
+sudo apt install yt-dlp ffmpeg mpv  # descargas de música por URL (mpv para el anime)
 # cliamp        → se instala desde el menú de música (m en Entretenimiento)
 # curl          → tarjeta de clima (wttr.in)
 # docker/podman, flatpak, snap, nmcli, ss, pywal, timg
@@ -243,13 +247,14 @@ falte con una sola contraseña.
 ## Capturas y pruebas
 
 ```bash
-python3 scripts/smoke.py    # recorre los 12 módulos en un pty y no debe fallar
+python3 scripts/smoke.py    # recorre los módulos visibles en un pty y no debe fallar
 python3 scripts/fase2.py    # zen, lateral, volumen, silencio y clima
 python3 scripts/fase3.py    # reloj, ajustes (8 categorías), widgets y recursos
 python3 scripts/fase4.py    # arranque, Ctrl+E, clima, entretenimiento y menús
 python3 scripts/fase5.py    # visor interno, commit, flujo de ani-cli y reproductores
 python3 scripts/fase6.py    # lateral por secciones, pies de atajos, tira de git y chip ♪
 python3 scripts/fase7.py    # terminales embebidos, emisoras, descargas, brillo y TTY
+python3 scripts/fase8.py    # la pestaña Servidores (exclusiva de la TTY)
 python3 scripts/mant.py     # señales (SIGTERM), consola embebida y siembra de cmus
 python3 scripts/shots.py    # regenera web/shots/*.png para la web
 NEBULA_RAW=1 python3 scripts/fase6.py   # además guarda la salida cruda (ptys)

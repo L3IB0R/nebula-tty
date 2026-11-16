@@ -16,6 +16,7 @@ use crate::modules::net::Net;
 use crate::modules::notes::Notes;
 use crate::modules::packages::Packages;
 use crate::modules::projects::Projects;
+use crate::modules::servers::Servers;
 use crate::modules::services::Services;
 use crate::modules::settings::Settings;
 use crate::modules::system::SystemMod;
@@ -46,7 +47,8 @@ pub mod tab {
     pub const FUN: usize = 9;
     pub const NOTES: usize = 10;
     pub const SETTINGS: usize = 11;
-    pub const COUNT: usize = 12;
+    pub const SERVERS: usize = 12;
+    pub const COUNT: usize = 13;
 }
 
 pub const TABS: [(&str, &str); tab::COUNT] = [
@@ -62,6 +64,7 @@ pub const TABS: [(&str, &str); tab::COUNT] = [
     ("Entretenimiento", "★"),
     ("Notas", "✎"),
     ("Ajustes", "☾"),
+    ("Servidores", "⛨"),
 ];
 
 /// Filas de la barra lateral: cabeceras de grupo y pestañas, en el mismo
@@ -82,6 +85,8 @@ pub const SIDE: &[SideRow] = &[
     SideRow::Tab(tab::PACKAGES),
     SideRow::Tab(tab::SERVICES),
     SideRow::Tab(tab::DOCKER),
+    // Exclusiva de la TTY: sólo se ve si `crate::tty::active()`.
+    SideRow::Tab(tab::SERVERS),
     SideRow::Head("código"),
     SideRow::Tab(tab::PROJECTS),
     SideRow::Tab(tab::GIT),
@@ -93,10 +98,25 @@ pub const SIDE: &[SideRow] = &[
     SideRow::Tab(tab::SETTINGS),
 ];
 
+/// ¿Se ve la pestaña `n` en este arranque? Servidores es exclusiva de la
+/// TTY: en un escritorio no aparece ni en la lateral ni en la navegación.
+pub fn tab_visible(n: usize) -> bool {
+    n != tab::SERVERS || crate::tty::active()
+}
+
+/// Filas de la lateral que se ven en este arranque (las ocultas no cuentan
+/// ni como fila ni como destino de navegación).
+fn side_visible() -> impl Iterator<Item = &'static SideRow> {
+    SIDE.iter().filter(|r| match r {
+        SideRow::Head(_) => true,
+        SideRow::Tab(n) => tab_visible(*n),
+    })
+}
+
 /// Fila visual (0-based) que ocupa la pestaña `n` en la lateral.
 fn side_row(n: usize) -> u16 {
     let mut row = 0u16;
-    for r in SIDE {
+    for r in side_visible() {
         match r {
             SideRow::Tab(i) if *i == n => return row,
             _ => row += 1,
@@ -107,7 +127,7 @@ fn side_row(n: usize) -> u16 {
 
 /// Pestaña que vive en la fila visual `row` (las cabeceras devuelven None).
 fn tab_at_row(row: u16) -> Option<usize> {
-    match SIDE.get(row as usize)? {
+    match side_visible().nth(row as usize)? {
         SideRow::Tab(i) => Some(*i),
         SideRow::Head(_) => None,
     }
@@ -115,10 +135,10 @@ fn tab_at_row(row: u16) -> Option<usize> {
 
 /// Siguiente fila con pestaña, saltando las cabeceras de grupo.
 fn side_step(row: usize, dir: i32) -> usize {
-    let rows = SIDE.len() as i32;
+    let rows: Vec<&SideRow> = side_visible().collect();
     let mut r = row as i32 + dir;
-    while r >= 0 && r < rows {
-        if matches!(SIDE[r as usize], SideRow::Tab(_)) {
+    while r >= 0 && (r as usize) < rows.len() {
+        if matches!(rows[r as usize], SideRow::Tab(_)) {
             return r as usize;
         }
         r += dir;
@@ -127,14 +147,17 @@ fn side_step(row: usize, dir: i32) -> usize {
 }
 
 fn first_tab_row() -> usize {
-    SIDE.iter()
+    side_visible()
         .position(|r| matches!(r, SideRow::Tab(_)))
         .unwrap_or(0)
 }
 
 fn last_tab_row() -> usize {
-    SIDE.iter()
-        .rposition(|r| matches!(r, SideRow::Tab(_)))
+    side_visible()
+        .enumerate()
+        .filter(|(_, r)| matches!(r, SideRow::Tab(_)))
+        .map(|(i, _)| i)
+        .last()
         .unwrap_or(0)
 }
 
@@ -152,6 +175,7 @@ pub struct Ctx<'a> {
     pub docker: &'a DockerSnap,
     pub pkgs: &'a PkgSnap,
     pub services: &'a Vec<ServiceInfo>,
+    pub servers: &'a ServerSnap,
     pub weather: &'a WeatherSnap,
     pub now: &'a chrono::DateTime<Local>,
     pub elapsed: f32,
@@ -172,6 +196,7 @@ macro_rules! ctx {
             docker: &$s.docker,
             pkgs: &$s.pkgs,
             services: &$s.services,
+            servers: &$s.servers,
             weather: &$s.weather,
             now: &$s.now,
             elapsed: $s.clock.elapsed,
@@ -214,6 +239,7 @@ pub struct App {
     pub zen: bool,
     pub git: GitState,
     pub net: NetSnap,
+    pub servers: ServerSnap,
     pub docker: DockerSnap,
     pub pkgs: PkgSnap,
     pub services: Vec<ServiceInfo>,
@@ -268,6 +294,7 @@ pub struct App {
     pub m_docker: Docker,
     pub m_packages: Packages,
     pub m_services: Services,
+    pub m_servers: Servers,
     pub m_notes: Notes,
     pub m_fun: Fun,
     pub m_settings: Settings,
@@ -318,6 +345,7 @@ impl App {
             zen: false,
             git: GitState::default(),
             net: NetSnap::default(),
+            servers: ServerSnap::default(),
             docker: DockerSnap::default(),
             pkgs: PkgSnap::default(),
             services: Vec::new(),
@@ -357,6 +385,7 @@ impl App {
             m_docker: Docker::default(),
             m_packages: Packages::default(),
             m_services: Services::default(),
+            m_servers: Servers::default(),
             m_notes: Notes::default(),
             m_fun: Fun::default(),
             m_settings: Settings::default(),
@@ -456,11 +485,7 @@ impl App {
     pub fn drain(&mut self) {
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
-                Msg::Sys(s) => {
-                    let cpu = s.cpu;
-                    self.sys = s;
-                    self.m_sys.on_sys(cpu);
-                }
+                Msg::Sys(s) => self.sys = s,
                 Msg::Music(m) => self.music = m,
                 Msg::Vis(v) => self.vis = v,
                 Msg::Projects(p) => {
@@ -490,6 +515,7 @@ impl App {
                 Msg::Pkgs(p) => self.pkgs = p,
                 Msg::Docker(d) => self.docker = d,
                 Msg::Net(n) => self.net = n,
+                Msg::Servers(s) => self.servers = s,
                 Msg::Db(r) => {
                     self.m_dev.results.retain(|x| x.name != r.name);
                     self.m_dev.results.push(r);
@@ -540,7 +566,6 @@ impl App {
                     }
                     self.refresh_tab(self.tab);
                 }
-                Msg::Search { token, hits, error } => self.m_fun.on_search(token, hits, error),
                 Msg::Stations {
                     token,
                     items,
@@ -718,6 +743,7 @@ impl App {
                 tab::DOCKER => self.m_docker.on_key(key, &ctx),
                 tab::PACKAGES => self.m_packages.on_key(key, &ctx),
                 tab::SERVICES => self.m_services.on_key(key, &ctx),
+                tab::SERVERS => self.m_servers.on_key(key),
                 tab::NOTES => self.m_notes.on_key(key),
                 tab::FUN => self.m_fun.on_key(key, &mut self.m_music, &ctx),
                 tab::SETTINGS => self.m_settings.on_key(key),
@@ -845,8 +871,20 @@ impl App {
             Action::Keep => {}
             Action::Quit => self.running = false,
             Action::Tab(n) => self.goto(n),
-            Action::Next => self.goto((self.tab + 1) % tab::COUNT),
-            Action::Prev => self.goto((self.tab + tab::COUNT - 1) % tab::COUNT),
+            Action::Next => {
+                let mut n = (self.tab + 1) % tab::COUNT;
+                while !tab_visible(n) && n != self.tab {
+                    n = (n + 1) % tab::COUNT;
+                }
+                self.goto(n);
+            }
+            Action::Prev => {
+                let mut n = (self.tab + tab::COUNT - 1) % tab::COUNT;
+                while !tab_visible(n) && n != self.tab {
+                    n = (n + tab::COUNT - 1) % tab::COUNT;
+                }
+                self.goto(n);
+            }
             Action::Launcher => self.open_launcher(),
             Action::Help => self.overlay = Overlay::Help,
             Action::Refresh => self.refresh_current(),
@@ -901,13 +939,6 @@ impl App {
                 // La ubicación nueva ya viaja en la celda compartida.
                 fetch_weather_now(self.tx.clone(), self.place.clone());
                 self.toast = Some(("consultando clima…".into(), 2.0));
-            }
-            Action::Search { token, query } => {
-                if query.trim().is_empty() {
-                    return;
-                }
-                spawn_video_search(self.tx.clone(), token, query);
-                self.toast = Some(("buscando…".into(), 2.5));
             }
             // ── Fase 7: terminales embebidos, emisoras, descargas, TTY ──
             Action::Term(n) => self.open_term(n),
@@ -969,7 +1000,7 @@ impl App {
     }
 
     pub fn goto(&mut self, n: usize) {
-        if n >= tab::COUNT || n == self.tab {
+        if n >= tab::COUNT || n == self.tab || !tab_visible(n) {
             return;
         }
         self.tab = n;
@@ -998,6 +1029,7 @@ impl App {
             tab::PACKAGES => spawn_packages(tx),
             tab::DOCKER => spawn_docker(tx),
             tab::NET => spawn_net(tx),
+            tab::SERVERS => spawn_servers(tx),
             tab::DEV => {
                 if self.projects.is_empty() {
                     spawn_projects(tx, self.cfg.projects.dirs.clone(), self.cfg.projects.max);
@@ -1752,6 +1784,7 @@ impl App {
                 tab::DOCKER => self.m_docker.render(f, content, &ctx),
                 tab::PACKAGES => self.m_packages.render(f, content, &ctx),
                 tab::SERVICES => self.m_services.render(f, content, &ctx),
+                tab::SERVERS => self.m_servers.render(f, content, &ctx),
                 tab::NOTES => self.m_notes.render(f, content, &ctx),
                 tab::FUN => self.m_fun.render(f, content, &ctx, &mut self.m_music),
                 tab::SETTINGS => self.m_settings.render(f, content, &ctx),
@@ -2015,11 +2048,11 @@ impl App {
         f.render_widget(block, area);
 
         // resalte animado (la fila de la pestaña actual, con sus grupos)
-        let sel_y = self
-            .side_y
-            .value
-            .round()
-            .clamp(0.0, (SIDE.len() - 1) as f32) as u16;
+        let sel_y =
+            self.side_y
+                .value
+                .round()
+                .clamp(0.0, (side_visible().count().saturating_sub(1)) as f32) as u16;
         let hl = Rect {
             x: area.x,
             y: area.y.saturating_add(sel_y),
@@ -2075,10 +2108,10 @@ impl App {
             }, // ocio
             String::new(), // notas
             String::new(), // ajustes
+            String::new(), // servidores
         ];
 
-        let items: Vec<ListItem> = SIDE
-            .iter()
+        let items: Vec<ListItem> = side_visible()
             .map(|row| match row {
                 // Cabecera de grupo: nunca es seleccionable.
                 SideRow::Head(name) => {
@@ -2162,7 +2195,7 @@ impl App {
         }
 
         // pie del panel lateral (sólo con la lista desplegada)
-        let rows_n = SIDE.len() as u16;
+        let rows_n = side_visible().count() as u16;
         if !collapsed && area.height > rows_n + 2 {
             let y = area.y + rows_n + 1;
             if y < area.bottom() {

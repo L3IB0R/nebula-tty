@@ -73,7 +73,11 @@ const PAGES: &[(&str, &[(&str, &str)])] = &[
             ),
             (
                 "Entretenimiento",
-                "espacio play/pausa · intro buscar vídeo · m menú música",
+                "espacio play/pausa · intro abrir · m menú música",
+            ),
+            (
+                "Servidores",
+                "sólo en TTY · ←/→ sección · f filtro · r refrescar",
             ),
             (
                 "t / g / d",

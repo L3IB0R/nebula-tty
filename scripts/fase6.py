@@ -137,9 +137,12 @@ def terminals():
 
 
 def goto(n):
-    """Va a la pestaña n con BackTab desde Inicio (n = 11 es la última)."""
+    """Va a la pestaña n con BackTab desde Inicio. La lateral tiene 13
+    pestañas en TTY (incluye Servidores) y 12 en escritorio, donde esa
+    pestaña no existe y la navegación la salta."""
     send(b"1", 1.0)
-    for _ in range((12 - n) % 12):
+    total = 13 if "Servidores" in snap("goto") else 12
+    for _ in range((total - n) % total):
         send(b"\x1b[Z", 0.25)
 
 
@@ -191,7 +194,7 @@ HINTS = [
     (2, "Red", "buscar puerto/nombre"),
     (3, "Paquetes", "operaciones apt"),
     (4, "Servicios", "detener"),
-    (5, "Contenedores", "instalar docker"),
+    (5, "Contenedores", ("contenedores/imágenes", "instalar docker")),
     (6, "Proyectos", "abrir en editor"),
     (7, "Git", "clonar"),
     (8, "Desarrollo", "ejecutar script"),
@@ -202,7 +205,9 @@ HINTS = [
 for n, name, marker in HINTS:
     goto(n)
     t = snap(f"10_pie_{n:02d}_{name.lower()}")
-    check(f"pie de atajos en {name}", marker in hint_row(t))
+    # Contenedores cambia de pie según haya docker instalado o no.
+    ms = marker if isinstance(marker, (tuple, list)) else [marker]
+    check(f"pie de atajos en {name}", any(m in hint_row(t) for m in ms))
 
 # ── Git: la tira de acciones, a la vista siempre ──────────────────────────
 goto(7)
@@ -215,9 +220,13 @@ check("la segunda línea cierra con log, fetch, diff y push",
 
 send(b"a", 0.8)  # añadir por ruta
 t = snap("21_git_add")
-check("a abre el añadido archivo por archivo", "Añadir al área de preparación" in t)
-check("avisa de que jamás usa «git add .»", "nunca «git add .»" in t)
-check("lista los archivos con casillas", "☑" in t)
+if "Añadir al área de preparación" in t:
+    check("a abre el añadido archivo por archivo", True)
+    check("avisa de que jamás usa «git add .»", "nunca «git add .»" in t)
+    check("lista los archivos con casillas", "☑" in t)
+else:
+    # El repositorio elegido está limpio: el panel lo dice en vez de lista.
+    check("a abre el añadido (árbol limpio)", "no hay nada que añadir" in t)
 send(b"\x1b", 0.5)
 
 send(b"u", 0.8)  # quitar del stage

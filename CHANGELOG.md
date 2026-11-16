@@ -5,13 +5,33 @@ y el proyecto sigue [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+- **Pestaña Servidores** (exclusiva de la TTY, sólo se ve sin entorno
+  gráfico): cuatro secciones con `←`/`→` — **puertos** (`ss` con filtros
+  `f` escuchando · todas · expuestas · riesgo y `/` buscar, marcando lo
+  expuesto a todas las interfaces y lo que no debería verse desde fuera),
+  **seguridad** (cortafuegos, fail2ban, `PermitRootLogin` y
+  `PasswordAuthentication`, cuentas uid 0, intentos fallidos en
+  `auth.log` y avisos de seguridad de apt), **servicios**
+  (`systemctl --failed` con el estado general) y **sesiones**
+  (`who` · `loginctl` · `last`). Prueba: `scripts/fase8.py`.
+
+### Quitado
+- **Vídeo fuera de Entretenimiento**: con la TUI sin ventana y sin
+  decodificación no reproduces vídeo, así que se va la búsqueda de
+  `yt-dlp` y todo su motor (fase de resultados, teclas y mensajes). El
+  resto del menú queda igual: anime, música local, imágenes, radio,
+  descargas de música por URL, emisoras y terminales.
+- **Métricas animadas fuera**: las sparklines de red y de memoria y los
+  gauges de CPU/memoria se leen ya en **texto plano**. Siguen las barras
+  estáticas de texto (núcleos, swap y micro-barras de procesos).
+
 ### Cambiado
 - **Anime**: «buscar anime» ya no busca dentro de la TUI — abre `ani-cli`
   en la consola embebida y le deja el flujo entero: él pide la búsqueda,
   él lista los animes y los capítulos y **sólo reproduce el que tú elijas**
   (adiós a que arrancara un capítulo sin escogerlo). Fuera la ficha de
   AniList, la fase de episodio y las teclas `e`/`D`.
-- La búsqueda de vídeo (yt-dlp) sigue igual, dentro de la TUI.
 
 ## [0.1.0] - 2026-11-14
 

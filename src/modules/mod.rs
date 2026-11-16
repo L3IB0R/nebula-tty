@@ -10,6 +10,7 @@ pub mod net;
 pub mod notes;
 pub mod packages;
 pub mod projects;
+pub mod servers;
 pub mod services;
 pub mod settings;
 pub mod system;

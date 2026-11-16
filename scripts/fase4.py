@@ -92,9 +92,12 @@ def ajustes():
 
 
 def goto(n):
-    """Va a la pestaña n con BackTab desde Inicio (n = 11 es la última)."""
+    """Va a la pestaña n con BackTab desde Inicio. La lateral tiene 13
+    pestañas en TTY (incluye Servidores) y 12 en escritorio, donde esa
+    pestaña no existe y la navegación la salta."""
     send(b"1", 1.0)
-    for _ in range((12 - n) % 12):
+    total = 13 if "Servidores" in snap("goto") else 12
+    for _ in range((total - n) % total):
         send(b"\x1b[Z", 0.25)
 
 
@@ -156,7 +159,8 @@ check("cambiar el país propone otra ciudad", "país" in t and "ciudad" in t)
 goto(9)
 t = snap("09_entretenimiento")
 check("la pestaña Entretenimiento abre", "Entretenimiento" in t)
-check("lista grupos de ocio", all(s in t for s in ["anime", "vídeo"]))
+check("lista grupos de ocio", all(s in t for s in ["anime", "música local", "imágenes"]))
+check("no queda vídeo en Entretenimiento", "vídeo" not in t)
 check("muestra el panel de herramientas", "herramientas" in t)
 
 send(b"\x1b[B", 0.3)
