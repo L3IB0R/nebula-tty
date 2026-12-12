@@ -304,7 +304,7 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cfg: Config) -> App {
+    pub fn new(mut cfg: Config) -> App {
         let (tx, rx) = channel();
         // En la consola de 16 colores el tema viaja ya reducido.
         let theme = cfg.theme();
@@ -315,6 +315,25 @@ impl App {
         };
         let size = crossterm::terminal::size().unwrap_or((120, 40));
 
+        // Accesibilidad: glifos que la terminal sepa dibujar de verdad.
+        let glyph_mode = if cfg.accessibility.ascii_only {
+            crate::ui::Glyphs::Ascii
+        } else if crate::platform::linux_console() {
+            crate::ui::Glyphs::Console
+        } else {
+            crate::ui::Glyphs::Unicode
+        };
+        crate::ui::set_glyphs(glyph_mode);
+
+        // Menos movimiento: sin cortina ni transiciones.
+        if cfg.accessibility.reduce_motion {
+            cfg.appearance.animations = false;
+        }
+        // Texto grande: menos cromo alrededor del contenido.
+        if cfg.accessibility.big_text {
+            cfg.appearance.panel = "solid".into();
+        }
+
         spawn_sampler(tx.clone());
         spawn_music(tx.clone());
         spawn_av(tx.clone());
@@ -323,9 +342,10 @@ impl App {
         spawn_projects(tx.clone(), cfg.projects.dirs.clone(), cfg.projects.max);
         spawn_boot(tx.clone());
 
-        // Preferencia de arranque de la barra lateral.
-        let sidebar_open = cfg.general.sidebar;
+        // Preferencia de arranque de la barra lateral (texto grande la cierra).
+        let sidebar_open = cfg.general.sidebar && !cfg.accessibility.big_text;
         let side_w0 = if sidebar_open { 22.0 } else { 4.0 };
+        let splash = !cfg.accessibility.reduce_motion;
 
         let mut app = App {
             theme_a: theme.clone(),
@@ -357,8 +377,8 @@ impl App {
             side_sel: side_row(tab::HOME) as usize,
             side_w: Tween::new(side_w0, 46.0),
             slide: 1.0,
-            boot: 0.0,
-            splash: true,
+            boot: if splash { 0.0 } else { 1.0 },
+            splash,
             boot_lines: Vec::new(),
             boot_end: 0.0,
             overlay: Overlay::None,
@@ -468,7 +488,7 @@ impl App {
             return;
         }
         self.theme_a = self.theme.clone();
-        let mut next = Theme::by_name(&name);
+        let mut next = self.cfg.decorate(Theme::by_name(&name));
         if crate::config::tty_palette() {
             next = next.for_tty();
         }
@@ -482,8 +502,10 @@ impl App {
 
     // ── Mensajes ──────────────────────────────────────────────────────────
 
-    pub fn drain(&mut self) {
+    pub fn drain(&mut self) -> bool {
+        let mut any = false;
         while let Ok(msg) = self.rx.try_recv() {
+            any = true;
             match msg {
                 Msg::Sys(s) => self.sys = s,
                 Msg::Music(m) => self.music = m,
@@ -573,6 +595,7 @@ impl App {
                 } => self.m_fun.on_stations(token, items, error),
             }
         }
+        any
     }
 
     // ── Entrada ───────────────────────────────────────────────────────────
@@ -1145,11 +1168,25 @@ impl App {
                 });
             }
             Job::Service(name, act) => {
-                let title = format!("systemctl {act}");
-                let shown = format!("pkexec systemctl {act} {name}");
+                let systemd = matches!(crate::platform::init(), crate::platform::Init::Systemd);
+                let (title, shown) = if systemd {
+                    (
+                        format!("systemctl {act}"),
+                        format!("pkexec systemctl {act} {name}"),
+                    )
+                } else {
+                    (
+                        format!("service {name} {act}"),
+                        format!("pkexec service {name} {act}"),
+                    )
+                };
                 let id = self.open_output(&title, &shown);
                 std::thread::spawn(move || {
-                    spawn_priv_stream(tx, id, "systemctl", &[&act, &name]);
+                    if systemd {
+                        spawn_priv_stream(tx, id, "systemctl", &[&act, &name]);
+                    } else {
+                        spawn_priv_stream(tx, id, "service", &[&name, &act]);
+                    }
                 });
             }
             Job::Docker(act, res) => {
@@ -1681,6 +1718,20 @@ impl App {
                 self.toast = None;
             }
         }
+    }
+
+    /// ¿Hay algo moviéndose ahora mismo? Si no, no hace falta repintar:
+    /// en una Atom la diferencia entre 60 fps y 2 fps es la batería entera.
+    pub fn animating(&self) -> bool {
+        let moving = |t: &Tween| (t.value - t.target).abs() > 0.01;
+        self.boot < 1.0
+            || self.splash
+            || (self.splash && self.boot_end > 0.0 && self.boot_end < 1.0)
+            || self.slide > 0.0
+            || moving(&self.side_y)
+            || moving(&self.side_w)
+            || self.theme_t < 1.0
+            || matches!(self.overlay, Overlay::Term | Overlay::Output)
     }
 
     // ── Dibujo ────────────────────────────────────────────────────────────

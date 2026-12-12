@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  binarios:
+    name: Binarios estáticos (i686 + x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Rust (stable) con targets musl
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-linux-musl,x86_64-unknown-linux-musl
+
+      - name: Caché de cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: build i686 (32 bits, para la HP Mini / antiX)
+        run: ./scripts/build-i686.sh
+
+      - name: build x86_64 (estático)
+        run: |
+          LLD="$(find "$(rustc --print sysroot)" -name rust-lld -type f | head -1)"
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER="$LLD" \
+            RUSTFLAGS="-C link-self-contained=yes" \
+            cargo build --release --target x86_64-unknown-linux-musl
+
+      - name: Preparar artefactos
+        run: |
+          mkdir -p dist
+          cp target/i686-unknown-linux-musl/release/nebula-tty \
+             dist/nebula-tty-i686-unknown-linux-musl
+          cp target/x86_64-unknown-linux-musl/release/nebula-tty \
+             dist/nebula-tty-x86_64-unknown-linux-musl
+          (cd dist && sha256sum * > SHA256SUMS)
+          ls -lh dist
+
+      - name: Publicar en el release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

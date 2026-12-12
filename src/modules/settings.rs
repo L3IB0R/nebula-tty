@@ -16,7 +16,7 @@ use ratatui::text::{Line, Span};
 use ratatui::Frame;
 
 /// Categorías del panel izquierdo.
-const CATS: [&str; 8] = [
+const CATS: [&str; 9] = [
     "Temas",
     "Apariencia",
     "Reloj",
@@ -25,8 +25,9 @@ const CATS: [&str; 8] = [
     "Sistema",
     "Recursos",
     "Terminal",
+    "Accesibilidad",
 ];
-const ICONS: [&str; 8] = ["☾", "✦", "◷", "▦", "☀", "⚙", "❖", "❯"];
+const ICONS: [&str; 9] = ["☾", "✦", "◷", "▦", "☀", "⚙", "❖", "❯", "◑"];
 
 /// Fila del catálogo **Terminal**: estado de la sesión, los dos terminales
 /// embebidos, cómo pararlos, el brillo, la interfaz gráfica y el reinicio.
@@ -56,6 +57,13 @@ const APPEARANCE: [&str; 8] = [
 const CLOCK: [&str; 4] = ["estilo", "tamaño", "reloj 24 h", "segundos"];
 const CLIMA: [&str; 4] = ["lugar libre", "país", "ciudad", "consultar ahora"];
 const SYSTEM: [&str; 4] = ["nombre", "lateral", "recargar fondo", "guardar ahora"];
+const ACCESS: [&str; 5] = [
+    "texto grande",
+    "alto contraste",
+    "menos movimiento",
+    "sólo ASCII",
+    "sin color",
+];
 
 #[derive(Default)]
 pub struct Settings {
@@ -63,7 +71,7 @@ pub struct Settings {
     /// Categoría activa (0..8).
     pub cat: usize,
     /// Índice seleccionado dentro de cada categoría.
-    pub sel: [usize; 8],
+    pub sel: [usize; 9],
     pub editing_name: bool,
     /// Escribiendo el lugar libre del clima.
     pub editing_place: bool,
@@ -168,7 +176,8 @@ impl Settings {
             4 => render_clima(f, inner, self, cfg, t),
             5 => render_system(f, inner, self, cfg, t),
             6 => render_resources(f, inner, self, t),
-            _ => render_terminal(f, inner, self, t),
+            7 => render_terminal(f, inner, self, t),
+            _ => render_accessibility(f, inner, self, cfg, t),
         }
 
         // ── Pie: los atajos, siempre a la vista ──
@@ -199,6 +208,12 @@ impl Settings {
                 ("↑/↓", "opción"),
                 ("intro", "ejecutar"),
                 ("+ / −", "brillo"),
+                ("←/→", "categoría"),
+                ("w", "guardar"),
+            ],
+            8 => &[
+                ("↑/↓", "opción"),
+                ("espacio", "activar"),
                 ("←/→", "categoría"),
                 ("w", "guardar"),
             ],
@@ -279,7 +294,8 @@ impl Settings {
             4 => CLIMA.len() - 1,
             5 => SYSTEM.len() - 1,
             6 => res_rows().len().saturating_sub(1),
-            _ => TERMINAL.len() - 1,
+            7 => TERMINAL.len() - 1,
+            _ => ACCESS.len() - 1,
         };
 
         match key.code {
@@ -363,7 +379,11 @@ impl Settings {
                     6 => {
                         // En sesión de texto la acción es volver a la gráfica.
                         let s = crate::data::session();
-                        if s.graphical() {
+                        if !matches!(crate::platform::init(), crate::platform::Init::Systemd) {
+                            Some(Action::Toast(
+                                "esta distro no usa systemd: sin target gráfico".into(),
+                            ))
+                        } else if s.graphical() {
                             Some(Action::Confirm(
                                 "¿Parar la interfaz gráfica y quedarte en la TTY?".into(),
                                 Job::Tty(vec![
@@ -387,7 +407,12 @@ impl Settings {
                     }
                     7 => Some(Action::Confirm(
                         "¿Reiniciar el equipo?".into(),
-                        Job::Tty(vec!["pkexec".into(), "systemctl".into(), "reboot".into()]),
+                        Job::Tty(match crate::platform::init() {
+                            crate::platform::Init::Systemd => {
+                                vec!["pkexec".into(), "systemctl".into(), "reboot".into()]
+                            }
+                            _ => vec!["pkexec".into(), "reboot".into()],
+                        }),
                     )),
                     _ => Some(Action::Keep),
                 }
@@ -510,6 +535,14 @@ impl Settings {
                         3 => {
                             return Some(Action::SaveConfig(Box::new(self.draft.clone().unwrap())))
                         }
+                        _ => {}
+                    },
+                    8 => match i {
+                        0 => cfg.accessibility.big_text = !cfg.accessibility.big_text,
+                        1 => cfg.accessibility.high_contrast = !cfg.accessibility.high_contrast,
+                        2 => cfg.accessibility.reduce_motion = !cfg.accessibility.reduce_motion,
+                        3 => cfg.accessibility.ascii_only = !cfg.accessibility.ascii_only,
+                        4 => cfg.accessibility.no_color = !cfg.accessibility.no_color,
                         _ => {}
                     },
                     _ => {}
@@ -819,6 +852,54 @@ fn render_terminal(f: &mut Frame, inner: Rect, st: &mut Settings, t: &crate::con
         "  al salir a la TTY, pkexec pregunta en una terminal de verdad",
         Style::default().fg(t.fg_faint),
     )));
+    f.render_widget(ratatui::widgets::Paragraph::new(lines), inner);
+}
+
+fn render_accessibility(
+    f: &mut Frame,
+    inner: Rect,
+    st: &Settings,
+    cfg: &Config,
+    t: &crate::config::Theme,
+) {
+    let a = &cfg.accessibility;
+    let on = |v: bool| if v { "sí" } else { "no" };
+    let values = [
+        if a.big_text {
+            "sí · sin barra lateral"
+        } else {
+            "no"
+        },
+        on(a.high_contrast),
+        on(a.reduce_motion),
+        on(a.ascii_only),
+        on(a.no_color),
+    ];
+    let mut lines: Vec<Line> = ACCESS
+        .iter()
+        .zip(values.iter())
+        .enumerate()
+        .map(|(i, (k, v))| row_line(st.sel[8] == i, k, v, t))
+        .collect();
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled(
+        "  se aplica al instante · w guarda en config.toml",
+        Style::default().fg(t.fg_faint),
+    )));
+    lines.push(Line::from(Span::styled(
+        "  texto grande = menos cromo y una sola columna de contenido",
+        Style::default().fg(t.fg_faint),
+    )));
+    if crate::platform::linux_console() {
+        lines.push(Line::from(Span::styled(
+            "  consola del kernel: el tamaño de letra se cambia con la fuente",
+            Style::default().fg(t.fg_faint),
+        )));
+        lines.push(Line::from(Span::styled(
+            "  (setfont / console-setup), no desde Nébula",
+            Style::default().fg(t.fg_faint),
+        )));
+    }
     f.render_widget(ratatui::widgets::Paragraph::new(lines), inner);
 }
 

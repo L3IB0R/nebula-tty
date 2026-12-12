@@ -166,8 +166,14 @@ impl Net {
             .collect();
         f.render_widget(
             ratatui::widgets::Paragraph::new(if clines.is_empty() {
+                let msg = match crate::platform::net_manager() {
+                    crate::platform::NetManager::Unknown => {
+                        "sin gestor de red detectado (ip sigue funcionando)".to_string()
+                    }
+                    m => format!("{} no respondió", m.label()),
+                };
                 vec![Line::from(Span::styled(
-                    "nmcli no respondió",
+                    msg,
                     Style::default().fg(t.fg_faint),
                 ))]
             } else {

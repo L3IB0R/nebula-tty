@@ -9,6 +9,7 @@ mod geo;
 mod menus;
 mod modules;
 mod output;
+mod platform;
 mod resources;
 mod signals;
 mod term;
@@ -177,14 +178,21 @@ fn run(
     cfg: config::Config,
 ) -> std::io::Result<Option<Vec<String>>> {
     let mut app = App::new(cfg);
+    // El primer frame pinta todo; después sólo cuando algo cambia. En una
+    // laptop de 1 GB repintar a 60 fps sin motivo se come la batería.
+    let mut last_draw = std::time::Instant::now();
+    let mut dirty = true;
     while app.running {
-        app.drain();
+        dirty |= app.drain();
+
+        // Con animaciones, 60 fps; en reposo, despertar 10 veces por segundo.
+        let wait = if app.animating() { 16 } else { 100 };
 
         // poll() interrumpe EINTR con la señal; por eso la bandera se
         // comprueba justo después, antes de que el error cuela. 1.ª señal =
         // salida limpia (restore + código 0); si llega otra mientras tanto,
         // el manejador se encarga él solo.
-        let ev = crossterm::event::poll(Duration::from_millis(16));
+        let ev = crossterm::event::poll(Duration::from_millis(wait));
         if signals::pending() {
             app.running = false;
             // Ninguna orden a medias (pkexec y demás) sale por una señal.
@@ -193,9 +201,18 @@ fn run(
         }
         match ev {
             Ok(true) => match crossterm::event::read()? {
-                crossterm::event::Event::Key(k) => app.on_key(k),
-                crossterm::event::Event::Mouse(m) => app.on_mouse(m),
-                crossterm::event::Event::Resize(w, h) => app.on_resize(w, h),
+                crossterm::event::Event::Key(k) => {
+                    app.on_key(k);
+                    dirty = true;
+                }
+                crossterm::event::Event::Mouse(m) => {
+                    app.on_mouse(m);
+                    dirty = true;
+                }
+                crossterm::event::Event::Resize(w, h) => {
+                    app.on_resize(w, h);
+                    dirty = true;
+                }
                 _ => {}
             },
             Ok(false) => {}
@@ -205,7 +222,16 @@ fn run(
         }
 
         app.tick();
-        terminal.draw(|f| app.render(f))?;
+        // El reloj y los avisos cambian solos: un repintado cada 500 ms
+        // aunque no haya ni una tecla.
+        if dirty || app.animating() || last_draw.elapsed() >= Duration::from_millis(500) {
+            terminal.draw(|f| {
+                app.render(f);
+                ui::sanitize(f.buffer_mut());
+            })?;
+            last_draw = std::time::Instant::now();
+            dirty = false;
+        }
     }
     Ok(app.pending.take())
 }

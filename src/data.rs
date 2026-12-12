@@ -1342,30 +1342,9 @@ pub fn spawn_git(tx: Sender<Msg>, path: String) {
 pub fn spawn_services(tx: Sender<Msg>) {
     std::thread::spawn(move || {
         let mut out = Vec::new();
-        if let Some(s) = run(
-            "systemctl",
-            &[
-                "list-units",
-                "--type=service",
-                "--all",
-                "--no-pager",
-                "--no-legend",
-                "--plain",
-            ],
-        ) {
-            for line in s.lines() {
-                let parts: Vec<&str> = line.split_whitespace().collect();
-                if parts.len() < 4 {
-                    continue;
-                }
-                out.push(ServiceInfo {
-                    name: parts[0].trim_end_matches('.').to_string(),
-                    load: parts[1].to_string(),
-                    active: parts[2].to_string(),
-                    sub: parts[3].to_string(),
-                    desc: parts[4..].join(" "),
-                });
-            }
+        match crate::platform::init() {
+            crate::platform::Init::Systemd => collect_systemd_services(&mut out),
+            _ => collect_sysv_services(&mut out),
         }
         out.sort_by(|a, b| {
             let rank = |s: &str| if s == "running" { 0 } else { 1 };
@@ -1375,6 +1354,99 @@ pub fn spawn_services(tx: Sender<Msg>) {
         });
         let _ = tx.send(Msg::Services(out));
     });
+}
+
+/// Servicios de systemd (`systemctl list-units`).
+fn collect_systemd_services(out: &mut Vec<ServiceInfo>) {
+    let Some(s) = run(
+        "systemctl",
+        &[
+            "list-units",
+            "--type=service",
+            "--all",
+            "--no-pager",
+            "--no-legend",
+            "--plain",
+        ],
+    ) else {
+        return;
+    };
+    for line in s.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 4 {
+            continue;
+        }
+        out.push(ServiceInfo {
+            name: parts[0].trim_end_matches('.').to_string(),
+            load: parts[1].to_string(),
+            active: parts[2].to_string(),
+            sub: parts[3].to_string(),
+            desc: parts[4..].join(" "),
+        });
+    }
+}
+
+/// Servicios de sysvinit/OpenRC: `service --status-all` y `/etc/init.d`.
+fn collect_sysv_services(out: &mut Vec<ServiceInfo>) {
+    let mut seen = std::collections::BTreeSet::new();
+    // `service --status-all` mezcla stdout y stderr: se leen ambos.
+    let (_, s) = run_full("service", &["--status-all"]);
+    for line in s.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix('[') else {
+            continue;
+        };
+        let Some((mark, name)) = rest.split_once(']') else {
+            continue;
+        };
+        let name = name.trim();
+        if name.is_empty() {
+            continue;
+        }
+        let (active, sub) = match mark.trim() {
+            "+" => ("running", "running"),
+            "-" => ("exited", "stopped"),
+            _ => ("unknown", "unknown"),
+        };
+        seen.insert(name.to_string());
+        out.push(ServiceInfo {
+            name: name.to_string(),
+            load: "loaded".into(),
+            active: active.into(),
+            sub: sub.into(),
+            desc: service_desc(name),
+        });
+    }
+    // Los scripts de /etc/init.d que `service` no haya listado.
+    if let Ok(rd) = std::fs::read_dir("/etc/init.d") {
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') || name.ends_with('~') || seen.contains(&name) {
+                continue;
+            }
+            out.push(ServiceInfo {
+                name: name.clone(),
+                load: "loaded".into(),
+                active: "unknown".into(),
+                sub: "unknown".into(),
+                desc: service_desc(&name),
+            });
+        }
+    }
+}
+
+/// Descripción corta de un script de init (cabecera LSB).
+fn service_desc(name: &str) -> String {
+    let Ok(txt) = std::fs::read_to_string(format!("/etc/init.d/{name}")) else {
+        return String::new();
+    };
+    for line in txt.lines() {
+        let l = line.trim();
+        if let Some(d) = l.strip_prefix("# Short-Description:") {
+            return d.trim().to_string();
+        }
+    }
+    String::new()
 }
 
 pub fn spawn_packages(tx: Sender<Msg>) {
@@ -1491,30 +1563,87 @@ pub fn spawn_net(tx: Sender<Msg>) {
 /// Snapshot de red. También lo usa el análisis de arranque.
 pub fn build_net() -> NetSnap {
     let mut snap = NetSnap::default();
-    if let Some(out) = run(
-        "nmcli",
-        &["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev", "status"],
-    ) {
-        for line in out.lines() {
-            let p: Vec<&str> = line.split(':').collect();
-            if p.len() >= 4 {
+    if which("nmcli").is_some() {
+        if let Some(out) = run(
+            "nmcli",
+            &["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev", "status"],
+        ) {
+            for line in out.lines() {
+                let p: Vec<&str> = line.split(':').collect();
+                if p.len() >= 4 {
+                    snap.devices.push(IfInfo {
+                        name: p[0].into(),
+                        kind: p[1].into(),
+                        up: p[2] == "connected",
+                        ip: p[3].into(),
+                    });
+                }
+            }
+        }
+        if let Some(out) = run(
+            "nmcli",
+            &["-t", "-f", "NAME,TYPE,DEVICE", "connection", "show"],
+        ) {
+            for line in out.lines() {
+                let p: Vec<&str> = line.split(':').collect();
+                if p.len() >= 3 {
+                    snap.conns.push((p[0].into(), p[1].into(), p[2].into()));
+                }
+            }
+        }
+    } else {
+        // Sin NetworkManager (antiX, servidores): `ip` siempre está.
+        if let Some(out) = run("ip", &["-o", "addr"]) {
+            for line in out.lines() {
+                let p: Vec<&str> = line.split_whitespace().collect();
+                if p.len() < 4 {
+                    continue;
+                }
+                let name = p[1].trim_end_matches(':').to_string();
+                let Some(pos) = p.iter().position(|x| *x == "inet" || *x == "inet6") else {
+                    continue;
+                };
+                let Some(addr) = p.get(pos + 1) else {
+                    continue;
+                };
+                if name == "lo" {
+                    continue;
+                }
+                let kind = if name.starts_with("wl") || name.starts_with("wlan") {
+                    "wifi"
+                } else if name.starts_with("en") || name.starts_with("eth") {
+                    "ethernet"
+                } else {
+                    "otro"
+                };
                 snap.devices.push(IfInfo {
-                    name: p[0].into(),
-                    kind: p[1].into(),
-                    up: p[2] == "connected",
-                    ip: p[3].into(),
+                    name,
+                    kind: kind.into(),
+                    up: true,
+                    ip: addr.split('/').next().unwrap_or(addr).to_string(),
                 });
             }
         }
-    }
-    if let Some(out) = run(
-        "nmcli",
-        &["-t", "-f", "NAME,TYPE,DEVICE", "connection", "show"],
-    ) {
-        for line in out.lines() {
-            let p: Vec<&str> = line.split(':').collect();
-            if p.len() >= 3 {
-                snap.conns.push((p[0].into(), p[1].into(), p[2].into()));
+        if let Some(out) = run("ip", &["route", "show", "default"]) {
+            for line in out.lines() {
+                let p: Vec<&str> = line.split_whitespace().collect();
+                let dev = p
+                    .iter()
+                    .position(|x| *x == "dev")
+                    .and_then(|i| p.get(i + 1))
+                    .copied()
+                    .unwrap_or("?");
+                let via = p
+                    .iter()
+                    .position(|x| *x == "via")
+                    .and_then(|i| p.get(i + 1))
+                    .copied()
+                    .unwrap_or("?");
+                snap.conns.push((
+                    format!("ruta por defecto vía {via}"),
+                    "default".into(),
+                    dev.into(),
+                ));
             }
         }
     }
@@ -1943,7 +2072,10 @@ pub fn spawn_boot(tx: Sender<Msg>) {
         std::thread::sleep(std::time::Duration::from_millis(step_ms));
 
         // 5) Sistema.
-        let _ = tx.send(Msg::Boot(format!("sistema · {}", distro_name().trim())));
+        let _ = tx.send(Msg::Boot(format!(
+            "sistema · {}",
+            crate::platform::summary()
+        )));
         std::thread::sleep(std::time::Duration::from_millis(step_ms));
 
         let _ = tx.send(Msg::Boot("listo ✦".into()));

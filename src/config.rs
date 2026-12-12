@@ -249,6 +249,53 @@ impl Theme {
             sel_fg: q(self.sel_fg),
         }
     }
+    /// Paleta de alto contraste: fondo negro, texto blanco y acentos vivos.
+    pub fn high_contrast(&self) -> Theme {
+        let c = |h: &str| parse_hex(h).unwrap_or(Color::Reset);
+        Theme {
+            name: format!("{} · alto contraste", self.name),
+            bg: c("#000000"),
+            bg_panel: c("#000000"),
+            bg_elevated: c("#1a1a1a"),
+            fg: c("#ffffff"),
+            fg_dim: c("#e0e0e0"),
+            fg_faint: c("#b0b0b0"),
+            accent: c("#00ffff"),
+            accent2: c("#ffff00"),
+            ok: c("#00ff00"),
+            warn: c("#ffff00"),
+            err: c("#ff5555"),
+            info: c("#00ffff"),
+            border: c("#ffffff"),
+            border_focus: c("#00ffff"),
+            sel_bg: c("#ffffff"),
+            sel_fg: c("#000000"),
+        }
+    }
+
+    /// Sin color: una escala de grises legible en cualquier consola.
+    pub fn mono(&self) -> Theme {
+        let c = |h: &str| parse_hex(h).unwrap_or(Color::Reset);
+        Theme {
+            name: format!("{} · monocromo", self.name),
+            bg: c("#000000"),
+            bg_panel: c("#0a0a0a"),
+            bg_elevated: c("#161616"),
+            fg: c("#ffffff"),
+            fg_dim: c("#c8c8c8"),
+            fg_faint: c("#909090"),
+            accent: c("#ffffff"),
+            accent2: c("#d0d0d0"),
+            ok: c("#e6e6e6"),
+            warn: c("#c0c0c0"),
+            err: c("#ffffff"),
+            info: c("#d8d8d8"),
+            border: c("#a0a0a0"),
+            border_focus: c("#ffffff"),
+            sel_bg: c("#ffffff"),
+            sel_fg: c("#000000"),
+        }
+    }
 }
 
 // ── Consola de 16 colores (TTY) ───────────────────────────────────────────
@@ -520,6 +567,21 @@ impl Default for Appearance {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Accessibility {
+    /// Texto grande: interfaz simplificada (sin barra lateral, menos cromo).
+    pub big_text: bool,
+    /// Contraste alto: fondo negro, texto blanco y acentos vivos.
+    pub high_contrast: bool,
+    /// Menos movimiento: sin cortina de arranque ni transiciones.
+    pub reduce_motion: bool,
+    /// Sólo ASCII: sin glifos Unicode (para fuentes de consola pobres).
+    pub ascii_only: bool,
+    /// Sin color: paleta monocroma en grises.
+    pub no_color: bool,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Projects {
@@ -787,6 +849,8 @@ impl Weather {
 pub struct Config {
     pub general: General,
     pub appearance: Appearance,
+    /// Accesibilidad: texto grande, contraste, movimiento y glifos.
+    pub accessibility: Accessibility,
     /// Widgets del Inicio: presencia, orden y forma.
     pub home: Home,
     pub projects: Projects,
@@ -823,12 +887,23 @@ impl Config {
         std::fs::write(config_path(), s).map_err(|e| e.to_string())
     }
 
+    /// Aplica las preferencias de accesibilidad a un tema.
+    pub fn decorate(&self, mut t: Theme) -> Theme {
+        if self.accessibility.no_color {
+            t = t.mono();
+        }
+        if self.accessibility.high_contrast {
+            t = t.high_contrast();
+        }
+        t
+    }
+
     pub fn theme(&self) -> Theme {
         let mut t = Theme::by_name(&self.general.theme);
         if self.appearance.pywal {
             apply_pywal(&mut t);
         }
-        t
+        self.decorate(t)
     }
 }
 

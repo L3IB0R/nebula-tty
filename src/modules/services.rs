@@ -79,7 +79,10 @@ impl Services {
 
         if list.is_empty() {
             let msg = if ctx.services.is_empty() {
-                "leyendo systemctl… pulsa r para refrescar"
+                match crate::platform::init() {
+                    crate::platform::Init::Systemd => "leyendo systemctl… pulsa r para refrescar",
+                    _ => "leyendo service --status-all… pulsa r para refrescar",
+                }
             } else {
                 "ningún servicio coincide con el filtro"
             };
@@ -265,10 +268,17 @@ impl Services {
                     return Some(Action::Keep);
                 }
                 // El estado, dentro de Nébula (sin `read -rp` ni terminal).
+                let (title, cmd) = match crate::platform::init() {
+                    crate::platform::Init::Systemd => (
+                        format!("systemctl status {n}"),
+                        format!("systemctl status {n} --no-pager -l"),
+                    ),
+                    _ => (format!("service {n} status"), format!("service {n} status")),
+                };
                 Some(Action::Run(Job::View {
-                    title: format!("systemctl status {n}"),
+                    title,
                     cwd: String::new(),
-                    cmd: format!("systemctl status {n} --no-pager -l"),
+                    cmd,
                 }))
             }
             _ => None,

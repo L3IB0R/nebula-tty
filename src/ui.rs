@@ -8,13 +8,168 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Widget};
 use ratatui::Frame;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 /// Modo Zen (F11): los paneles pierden borde y título.
 pub static ZEN: AtomicBool = AtomicBool::new(false);
 
 pub fn set_zen(v: bool) {
     ZEN.store(v, Ordering::Relaxed);
+}
+
+// ── Glifos seguros para consolas pobres ─────────────────────────────────────
+
+/// Qué caracteres nos atrevemos a dibujar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glyphs {
+    /// Terminal con Unicode completo (SSH, emulador moderno).
+    Unicode = 0,
+    /// Consola del kernel: caja y bloques sí, emoji y adornos no.
+    Console = 1,
+    /// Sólo ASCII, para fuentes de consola mínimas.
+    Ascii = 2,
+}
+
+static GLYPHS: AtomicU8 = AtomicU8::new(0);
+
+pub fn set_glyphs(g: Glyphs) {
+    GLYPHS.store(g as u8, Ordering::Relaxed);
+}
+
+pub fn glyphs() -> Glyphs {
+    match GLYPHS.load(Ordering::Relaxed) {
+        1 => Glyphs::Console,
+        2 => Glyphs::Ascii,
+        _ => Glyphs::Unicode,
+    }
+}
+
+/// Lo que la consola del kernel dibuja con su fuente por defecto.
+fn console_ok(c: char) -> bool {
+    if c.is_ascii() {
+        return true;
+    }
+    matches!(
+        c as u32,
+        0x00A0..=0x00FF     // Latin-1: acentos, ¿, ¡, ñ
+            | 0x2018..=0x201D // comillas tipográficas
+            | 0x2022           // •
+            | 0x2026           // …
+            | 0x2190..=0x2193 // flechas
+            | 0x2500..=0x257F // caja
+            | 0x2580..=0x259F // bloques
+            | 0x25A0..=0x25A1 // ■ □
+            | 0x25CB | 0x25CF // ○ ●
+    )
+}
+
+/// Equivalente ASCII de un símbolo decorativo.
+fn ascii_of(c: char) -> Option<&'static str> {
+    Some(match c {
+        // cajas
+        '─' | '━' | '═' | '╌' | '╍' => "-",
+        '│' | '┃' | '║' | '╎' | '╏' => "|",
+        '╭' | '╮' | '╯' | '╰' | '┌' | '┐' | '└' | '┘' | '┏' | '┓' | '┗' | '┛' | '╔' | '╗' | '╚'
+        | '╝' => "+",
+        '├' | '┤' | '┬' | '┴' | '┼' | '╞' | '╡' | '╤' | '╧' | '╪' => "+",
+        // bloques y barras
+        '█' => "#",
+        '▓' => "#",
+        '▒' => ":",
+        '░' => ".",
+        '▀' => "^",
+        '▄' => "v",
+        '▁' => "_",
+        '▂' => ".",
+        '▃' => ":",
+        '▅' => "=",
+        '▆' => "+",
+        '▇' => "#",
+        // marcas
+        '●' | '◉' | '◆' | '◈' | '✦' | '★' | '❖' | '⚙' | '☀' | '◐' => "*",
+        '○' | '◇' | '⬡' | '⌾' => "o",
+        '▸' | '▶' | '►' => ">",
+        '◂' | '◀' => "<",
+        '▎' => "|",
+        '↑' => "^",
+        '↓' => "v",
+        '←' => "<",
+        '→' => ">",
+        '·' => ".",
+        '…' => ".",
+        '«' | '»' | '“' | '”' => "\"",
+        '‘' | '’' => "'",
+        '♪' | '♫' => "~",
+        '✓' => "v",
+        '✗' => "x",
+        '⚠' => "!",
+        '⚡' => "!",
+        '⌂' => "H",
+        '▣' => "#",
+        '⛨' => "S",
+        '⎇' => "Y",
+        '☾' => "c",
+        '✎' => "/",
+        '⌁' => "~",
+        '⏻' => "P",
+        '🌡' => "T",
+        '€' => "EUR",
+        _ => return None,
+    })
+}
+
+/// Quita el acento a una letra (para el modo ASCII).
+fn strip_accent(c: char) -> Option<&'static str> {
+    Some(match c {
+        'á' | 'à' | 'ä' | 'â' | 'ã' | 'å' => "a",
+        'é' | 'è' | 'ë' | 'ê' => "e",
+        'í' | 'ì' | 'ï' | 'î' => "i",
+        'ó' | 'ò' | 'ö' | 'ô' | 'õ' => "o",
+        'ú' | 'ù' | 'ü' | 'û' => "u",
+        'ñ' => "n",
+        'ç' => "c",
+        'Á' | 'À' | 'Ä' | 'Â' | 'Ã' | 'Å' => "A",
+        'É' | 'È' | 'Ë' | 'Ê' => "E",
+        'Í' | 'Ì' | 'Ï' | 'Î' => "I",
+        'Ó' | 'Ò' | 'Ö' | 'Ô' | 'Õ' => "O",
+        'Ú' | 'Ù' | 'Ü' | 'Û' => "U",
+        'Ñ' => "N",
+        'Ç' => "C",
+        '¿' => "?",
+        '¡' => "!",
+        _ => return None,
+    })
+}
+
+/// Pase final sobre el frame: sustituye lo que la terminal no sepa dibujar.
+pub fn sanitize(buf: &mut ratatui::buffer::Buffer) {
+    let mode = glyphs();
+    if mode == Glyphs::Unicode {
+        return;
+    }
+    let area = buf.area;
+    for y in area.top()..area.bottom() {
+        for x in area.left()..area.right() {
+            let Some(cell) = buf.cell_mut((x, y)) else {
+                continue;
+            };
+            let sym = cell.symbol();
+            let Some(ch) = sym.chars().next() else {
+                continue;
+            };
+            let all_ascii = sym.is_ascii();
+            let keep = match mode {
+                Glyphs::Ascii => all_ascii,
+                Glyphs::Console => all_ascii || console_ok(ch),
+                Glyphs::Unicode => true,
+            };
+            if keep {
+                continue;
+            }
+            let repl = ascii_of(ch).or_else(|| strip_accent(ch)).unwrap_or("?");
+            cell.set_symbol(repl);
+        }
+    }
 }
 
 /// Color de fondo de un panel: el color del tema mezclado con el wallpaper
@@ -484,5 +639,28 @@ pub fn vignette(buf: &mut Buffer, area: Rect, strength: f32) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simbolos_a_ascii() {
+        assert_eq!(ascii_of('╭'), Some("+"));
+        assert_eq!(ascii_of('█'), Some("#"));
+        assert_eq!(ascii_of('↑'), Some("^"));
+        assert_eq!(strip_accent('é'), Some("e"));
+        assert_eq!(strip_accent('¿'), Some("?"));
+    }
+
+    #[test]
+    fn consola_conserva_lo_basico() {
+        assert!(console_ok('─'));
+        assert!(console_ok('ñ'));
+        assert!(console_ok('█'));
+        assert!(!console_ok('✦'));
+        assert!(!console_ok('🎵'));
     }
 }

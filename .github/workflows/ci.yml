@@ -32,3 +32,20 @@ jobs:
 
       - name: build (release)
         run: cargo build --release
+
+  i686:
+    name: Binario i686 (32 bits, estático)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Rust (stable) con el target i686
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-unknown-linux-musl
+
+      - name: Caché de cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: build i686
+        run: ./scripts/build-i686.sh

@@ -6,6 +6,20 @@ y el proyecto sigue [SemVer](https://semver.org/lang/es/).
 ## [Sin publicar]
 
 ### Añadido
+- **Accesibilidad** (`[accessibility]` en `config.toml` y *Ajustes →
+  Accesibilidad*): **texto grande** (menos cromo y sin barra lateral),
+  **alto contraste**, **menos movimiento** (sin cortina ni transiciones),
+  **sólo ASCII** y **sin color** (paleta monocroma). En la consola del
+  kernel los glifos se filtran solos: caja y bloques sí, emoji no.
+- **antiX Core como objetivo de primera clase**: detección de distro,
+  init y gestor de red (`src/platform.rs`); **Servicios** funciona con
+  sysvinit (`service --status-all` + `/etc/init.d`) igual que con systemd;
+  **Red** cae a `ip` cuando no hay NetworkManager; el arranque saluda con
+  la plataforma real.
+- **Instaladores por distro**: `install-antix.sh`, `install-ubuntu.sh` e
+  `install-arch.sh` (binario del release según arquitectura, fuente de
+  consola opcional, teclado español) y `scripts/diagnostico.sh` para
+  recoger el estado de la máquina destino.
 - **Pestaña Servidores** (exclusiva de la TTY, sólo se ve sin entorno
   gráfico): cuatro secciones con `←`/`→` — **puertos** (`ss` con filtros
   `f` escuchando · todas · expuestas · riesgo y `/` buscar, marcando lo

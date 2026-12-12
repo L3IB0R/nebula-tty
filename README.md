@@ -77,7 +77,7 @@ Pues esto viene a ser eso… sólo que al final le fui agregando cosas.
 | **Servicios** | `systemctl` completo con filtro, arranque/parada y recarga; el estado se lee en el visor interno |
 | **Servidores** | **Sólo en TTY**: puertos con su exposición y su riesgo (`f` escuchando · expuestas · riesgo, `/` buscar), **seguridad** (cortafuegos, fail2ban, ssh, cuentas uid 0, intentos fallidos y avisos de seguridad), **servicios caídos** y **sesiones** (`who` · `loginctl` · `last`), con `←`/`→` para pasar de sección |
 | **Notas** | Bloc dentro de Nébula: leer con las flechas, `i` para editar, `Ctrl+S` para guardar |
-| **Ajustes** | Ocho categorías —Temas, Apariencia, Reloj, Widgets, **Clima**, Sistema, **Recursos** y **Terminal**— con controles visibles |
+| **Ajustes** | Nueve categorías —Temas, Apariencia, Reloj, Widgets, **Clima**, Sistema, **Recursos**, **Terminal** y **Accesibilidad** (texto grande, alto contraste, menos movimiento, sólo ASCII y sin color)— con controles visibles |
 | **Entretenimiento** | **Anime con el flujo de `ani-cli` tal cual** (su búsqueda, su lista de capítulos y su menú corren en la **consola embebida** — nada se reproduce sin que lo elijas—), imágenes (`timg`), **terminales embebidos de cmus y cliamp** y la **consola embebida** (`Alt+T`), el menú de **emisoras y géneros**, el **descargador de música por URL** y **el reproductor embebido**: `espacio` play/pausa, `m` menú de música y grupo `♪ cliamp · online` |
 
 Los detalles de cada fase —y del mantenimiento de v0.7.0— están en el
@@ -114,6 +114,24 @@ cargo install cargo-deb
 cargo deb               # genera target/release/nebula-tty_0.1.0-1_amd64.deb
 sudo dpkg -i target/release/nebula-tty_*.deb
 ```
+
+### antiX Core, Ubuntu Server y Arch
+
+Los instaladores por distro detectan la arquitectura, bajan el binario
+precompilado del release y, si se pide, ajustan la fuente de la consola:
+
+```bash
+./install-antix.sh              # antiX (Core incluido, sysvinit, 32 o 64 bits)
+./install-antix.sh --font grande --teclado es
+./install-ubuntu.sh             # Ubuntu Server / Debian
+./install-arch.sh               # Arch Linux
+```
+
+En antiX Core (sin interfaz gráfica, 1 GB de RAM y un Atom de 32 bits de
+por medio) el instalador usa `service` para los servicios, `ip` cuando no
+hay NetworkManager y deja la configuración de consola a `console-setup`.
+Si algo falla en la laptop, `./scripts/diagnostico.sh` recoge todo lo que
+necesito para corregirlo.
 
 Ejecuta `nebula-tty` en cualquier terminal (mínimo 80×24, ideal 120×40).
 
@@ -204,6 +222,13 @@ stars = true
 panel = "glass"           # glass | solid
 animations = true
 pywal = false             # true = acentos desde ~/.cache/wal/colors.json
+
+[accessibility]           # consola de texto, vista cansada o fuente pobre
+big_text = false          # menos cromo y sin barra lateral
+high_contrast = false     # fondo negro, texto blanco, acentos vivos
+reduce_motion = false     # sin cortina de arranque ni transiciones
+ascii_only = false        # sólo ASCII (fuentes de consola mínimas)
+no_color = false          # paleta monocroma en grises
 
 [keys]                     # atajos personalizables
 launcher = "ctrl+k"
