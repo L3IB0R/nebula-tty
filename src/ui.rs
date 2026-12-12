@@ -663,4 +663,20 @@ mod tests {
         assert!(!console_ok('✦'));
         assert!(!console_ok('🎵'));
     }
+
+    #[test]
+    fn sanitiza_el_frame_entero() {
+        set_glyphs(Glyphs::Ascii);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 4, 1));
+        buf[(0, 0)].set_symbol("╭");
+        buf[(1, 0)].set_symbol("é");
+        buf[(2, 0)].set_symbol("✦");
+        buf[(3, 0)].set_symbol("ok");
+        sanitize(&mut buf);
+        assert_eq!(buf[(0, 0)].symbol(), "+");
+        assert_eq!(buf[(1, 0)].symbol(), "e");
+        assert_eq!(buf[(2, 0)].symbol(), "*");
+        assert_eq!(buf[(3, 0)].symbol(), "ok");
+        set_glyphs(Glyphs::Unicode);
+    }
 }
