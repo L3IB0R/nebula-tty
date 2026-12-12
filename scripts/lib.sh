@@ -120,6 +120,7 @@ configure_console() {
   as_root test -f "$f" && as_root cp -n "$f" "$f.nebula.bak" 2>/dev/null || true
   if as_root test -f "$f"; then
     as_root sed -i "s/^FONTSIZE=.*/FONTSIZE=\"$fs\"/" "$f"
+    as_root sed -i 's/^FONTFACE=.*/FONTFACE="Terminus"/' "$f"
     as_root grep -q '^FONTSIZE=' "$f" || \
       printf 'FONTSIZE="%s"\n' "$fs" | as_root tee -a "$f" >/dev/null
   else
